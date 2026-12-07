@@ -1,0 +1,23 @@
+#pragma once
+#include "sim/engine.hpp"
+#include <cstddef>
+#include <cstdint>
+
+namespace sim {
+// A single glyph in a settlement's deterministic, tier-dependent footprint.
+// Offsets are relative to Location::settlement_x / settlement_y.
+struct SettlementCell { int16_t dx{}, dy{}; char glyph{}; };
+
+// A road segment between two settlement hearth tiles, in world tile coordinates.
+struct RoadSegment { int16_t x1{}, y1{}, x2{}, y2{}; };
+
+// Fill `cells` with the readable layout for a settlement. Only land tiles are
+// emitted (rivers, fords and mountains are skipped). Returns the cell count.
+// The caller supplies the storage so the hot render loop performs no allocation.
+size_t settlement_layout(const World& world, Id location, SettlementCell* cells, size_t capacity);
+
+// Fill `out` with deterministic nearest-neighbor road segments connecting
+// settlements. Returns the segment count. Uses no heap allocation (fixed
+// stack storage); results depend only on world state so they are reproducible.
+size_t settlement_roads(const World& world, RoadSegment* out, size_t capacity);
+}

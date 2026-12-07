@@ -1,0 +1,6 @@
+id = "sim.bounded_memory"
+version = "1.0.0"
+api_version = 1
+library = "bounded_memory_mod"
+load_priority = 100
+dependencies = []

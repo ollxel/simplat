@@ -1,0 +1,7 @@
+id = "sim.settlement_watcher"
+version = "1.0.0"
+api_version = 1
+library = "settlement_watcher"
+load_priority = 200
+dependencies = []
+description = "Watches settlement growth and exposes settlement knowledge to agents."
