@@ -1,2 +1,0 @@
-/usr/bin/ar qc libsimcore.a CMakeFiles/simcore.dir/src/engine.cpp.o CMakeFiles/simcore.dir/src/render.cpp.o CMakeFiles/simcore.dir/src/settlement.cpp.o CMakeFiles/simcore.dir/src/view.cpp.o CMakeFiles/simcore.dir/src/mod_loader.cpp.o
-/usr/bin/ranlib libsimcore.a

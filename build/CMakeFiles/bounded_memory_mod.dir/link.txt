@@ -1,2 +1,0 @@
-/usr/bin/ar qc libbounded_memory_mod.a CMakeFiles/bounded_memory_mod.dir/src/bounded_memory_mod.cpp.o
-/usr/bin/ranlib libbounded_memory_mod.a
