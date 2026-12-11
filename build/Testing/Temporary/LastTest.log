@@ -1,70 +1,86 @@
-Start testing: Dec 11 16:08 +05
+Start testing: Dec 11 19:48 +05
 ----------------------------------------------------------
-1/4 Testing: simplat_smoke
-1/4 Test: simplat_smoke
+1/5 Testing: simplat_smoke
+1/5 Test: simplat_smoke
 Command: "/Users/noname/projects/simplat/build/simplat_smoke"
 Directory: /Users/noname/projects/simplat/build
-"simplat_smoke" start time: Dec 11 16:08 +05
+"simplat_smoke" start time: Dec 11 19:48 +05
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   2.38 sec
+Test time =   1.16 sec
 ----------------------------------------------------------
 Test Passed.
-"simplat_smoke" end time: Dec 11 16:08 +05
-"simplat_smoke" time elapsed: 00:00:02
+"simplat_smoke" end time: Dec 11 19:48 +05
+"simplat_smoke" time elapsed: 00:00:01
 ----------------------------------------------------------
 
-2/4 Testing: simplat_grid_test
-2/4 Test: simplat_grid_test
+2/5 Testing: simplat_grid_test
+2/5 Test: simplat_grid_test
 Command: "/Users/noname/projects/simplat/build/simplat_grid_test"
 Directory: /Users/noname/projects/simplat/build
-"simplat_grid_test" start time: Dec 11 16:08 +05
+"simplat_grid_test" start time: Dec 11 19:48 +05
 Output:
 ----------------------------------------------------------
 grid_test: OK
 <end of output>
-Test time =   0.61 sec
+Test time =   0.40 sec
 ----------------------------------------------------------
 Test Passed.
-"simplat_grid_test" end time: Dec 11 16:08 +05
+"simplat_grid_test" end time: Dec 11 19:48 +05
 "simplat_grid_test" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-3/4 Testing: simplat_blocks_test
-3/4 Test: simplat_blocks_test
+3/5 Testing: simplat_blocks_test
+3/5 Test: simplat_blocks_test
 Command: "/Users/noname/projects/simplat/build/simplat_blocks_test"
 Directory: /Users/noname/projects/simplat/build
-"simplat_blocks_test" start time: Dec 11 16:08 +05
+"simplat_blocks_test" start time: Dec 11 19:48 +05
 Output:
 ----------------------------------------------------------
 blocks_test: OK
 <end of output>
-Test time =   0.58 sec
+Test time =   0.30 sec
 ----------------------------------------------------------
 Test Passed.
-"simplat_blocks_test" end time: Dec 11 16:08 +05
+"simplat_blocks_test" end time: Dec 11 19:48 +05
 "simplat_blocks_test" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-4/4 Testing: simplat_view_test
-4/4 Test: simplat_view_test
+4/5 Testing: simplat_neat_test
+4/5 Test: simplat_neat_test
+Command: "/Users/noname/projects/simplat/build/simplat_neat_test"
+Directory: /Users/noname/projects/simplat/build
+"simplat_neat_test" start time: Dec 11 19:48 +05
+Output:
+----------------------------------------------------------
+neat_test: OK
+<end of output>
+Test time =   0.13 sec
+----------------------------------------------------------
+Test Passed.
+"simplat_neat_test" end time: Dec 11 19:48 +05
+"simplat_neat_test" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/5 Testing: simplat_view_test
+5/5 Test: simplat_view_test
 Command: "/Users/noname/projects/simplat/build/simplat_view_test"
 Directory: /Users/noname/projects/simplat/build
-"simplat_view_test" start time: Dec 11 16:08 +05
+"simplat_view_test" start time: Dec 11 19:48 +05
 Output:
 ----------------------------------------------------------
 view_test: steady-state allocations over 8 frames at OVERVIEW = 0
 view_test: steady-state allocations over 8 frames at REGION   = 0
 view_test: steady-state allocations over 8 frames at LOCAL    = 0
-view_test: geometry+draw  overview=171.2 us  region=369.3 us  local=66.9 us  (per frame; cells 2048/1590/700, local vertex buffer 8412)
+view_test: geometry+draw  overview=169.2 us  region=340.3 us  local=80.5 us  (per frame; cells 2048/1590/700, local vertex buffer 8412)
 view_test: OK (city=0 at 10,10; painted/cells overview=819200/2048 region=915840/1590 local=907200/700; colours overview=106 region=331 local=269)
 <end of output>
-Test time =   0.93 sec
+Test time =   0.88 sec
 ----------------------------------------------------------
 Test Passed.
-"simplat_view_test" end time: Dec 11 16:08 +05
+"simplat_view_test" end time: Dec 11 19:48 +05
 "simplat_view_test" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Dec 11 16:08 +05
+End testing: Dec 11 19:48 +05

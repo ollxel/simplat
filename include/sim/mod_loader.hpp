@@ -34,6 +34,10 @@ public:
     void register_factory(std::string key,Factory factory);
     // Extra directories searched for a manifest's `library` file.
     void add_library_path(const std::filesystem::path& path);
+    // Optional: manifests with these ids are discovered but never instantiated.
+    // The CLI uses this to keep the opt-in neat_brain mod out of the default
+    // load order (and therefore out of the default state hash).
+    void skip_id(std::string id);
 
     // Scan `directory` for manifests, resolve dependencies, then load every
     // valid mod. Per-mod problems are recorded in diagnostics() and reported
@@ -51,6 +55,7 @@ private:
     struct Library { void* handle{}; void (*destroy)(Mod*){nullptr}; };
     std::unordered_map<std::string,Factory> factories_;
     std::vector<std::filesystem::path> library_paths_;
+    std::vector<std::string> skip_ids_;
     std::vector<std::shared_ptr<Library>> libraries_;
     std::vector<ModPtr> loaded_;
     std::vector<std::string> load_order_;

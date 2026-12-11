@@ -326,6 +326,8 @@ public:
     void push(const Event& e) noexcept;
     size_t size() const noexcept { return size_; }
     const Event& at(size_t oldest_first) const noexcept;
+    // Index of the first event with tick >= the argument (size() when none).
+    size_t first_at_or_after(uint64_t tick) const noexcept;
     uint64_t dropped() const noexcept { return dropped_; }
     void restore(const Event* events, size_t count, uint64_t dropped) noexcept;
 private:
@@ -375,6 +377,17 @@ public:
     const std::vector<Id>& active_agent_ids() const noexcept { return active_ids_; }
     bool known_resource(Id agent, Id current, Id& location, uint8_t& confidence);
     bool execute_action(Id action,Id actor,Id target,int32_t argument=0);
+    // F8 mod intent channel. `fill_agent_view` is an allocation-free snapshot of
+    // one agent for intent mods; `dispatch_intent` routes an intent through the
+    // same validation as execute_action()/execute_builtin_action(); `events_since`
+    // copies (oldest first) up to `capacity` chronicle events with tick >= the
+    // given tick. The per-agent hook only runs when a mod supplies intents AND
+    // intents were enabled, so untouched runs stay byte-identical.
+    void enable_mod_intents(bool on=true) noexcept;
+    bool mod_intents_enabled() const noexcept { return mod_intents_enabled_; }
+    void fill_agent_view(Id agent,AgentView& out) const noexcept;
+    bool dispatch_intent(Id agent,const ActionIntent& intent);
+    size_t events_since(uint64_t since_tick,Event* out,size_t capacity) const noexcept;
     // F2 micro construction. Each returns false and writes a human-readable
     // diagnostic (agent id, cell, height, reason) on failure. last_action_error()
     // mirrors the last failure for callers that cannot pass a string.
@@ -441,6 +454,11 @@ private:
     std::vector<std::string> components_, actions_, mod_errors_;
     std::vector<ActionCallback> action_callbacks_;
     std::vector<size_t> action_owners_;
+    // F8 intent gate. `mod_intents_enabled_` is the CLI opt-in (--neat);
+    // `mod_supplies_intents_` is the derived hot-loop gate (an enabled intent mod
+    // is attached) and is the value persisted in snapshot v8.
+    bool mod_intents_enabled_{};
+    bool mod_supplies_intents_{};
     std::vector<Id> active_ids_, free_slots_, newly_dead_;
     std::vector<BlockType> block_types_;
     std::vector<ToolType> tool_types_;

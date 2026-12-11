@@ -1,5 +1,6 @@
-simplat_smoke 32 0.0743585
-simplat_grid_test 25 0.024364
-simplat_blocks_test 24 0.0243594
-simplat_view_test 28 0.0333878
+simplat_smoke 36 0.032353
+simplat_grid_test 30 0.0132516
+simplat_blocks_test 29 0.0103267
+simplat_view_test 33 0.0265675
+simplat_neat_test 3 0.0427955
 ---

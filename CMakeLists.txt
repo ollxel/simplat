@@ -99,6 +99,14 @@ if(BUILD_TESTING)
   target_link_libraries(simplat_blocks_test PRIVATE simcore)
   add_test(NAME simplat_blocks_test COMMAND simplat_blocks_test)
 
+  # F8: NEAT genome/speciation primitives, engine intent gates and mod snapshot.
+  # The mod source is compiled into the test so its internals are reachable.
+  add_executable(simplat_neat_test tests/neat_test.cpp mods/neat_brain/neat_brain.cpp)
+  target_link_libraries(simplat_neat_test PRIVATE simcore)
+  target_include_directories(simplat_neat_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/mods/neat_brain")
+  target_compile_definitions(simplat_neat_test PRIVATE SIMPLAT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME simplat_neat_test COMMAND simplat_neat_test)
+
   # F2: SFML-free zoom state machine + offscreen micro-frame raster test.
   # Returns 77 (skipped) when no offscreen GL context is available.
   add_executable(simplat_view_test tests/view_test.cpp)

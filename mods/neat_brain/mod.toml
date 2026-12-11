@@ -1,0 +1,7 @@
+id = "sim.neat_brain"
+version = "1.0.0"
+api_version = 1
+library = "neat_brain"
+load_priority = 300
+dependencies = []
+description = "Deterministic NEAT brain that supplies per-agent action intents (opt-in: --neat)."

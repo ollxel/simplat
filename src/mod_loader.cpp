@@ -104,6 +104,7 @@ ModLoader::~ModLoader() = default;
 
 void ModLoader::register_factory(std::string key,Factory factory) { factories_[std::move(key)]=std::move(factory); }
 void ModLoader::add_library_path(const std::filesystem::path& path) { library_paths_.push_back(path); }
+void ModLoader::skip_id(std::string id) { skip_ids_.push_back(std::move(id)); }
 
 bool ModLoader::load_directory(const std::filesystem::path& dir,World& world,std::string& error) {
     diagnostics_.clear(); mods_.clear(); load_order_.clear();
@@ -143,6 +144,14 @@ bool ModLoader::load_directory(const std::filesystem::path& dir,World& world,std
     }
     for(size_t i=0;i<manifests.size();++i) {
         if(!active_ok[i])continue;
+        bool skipped=false;
+        for(const auto& skip:skip_ids_) if(manifests[i].id==skip){skipped=true;break;}
+        if(skipped) {
+            // Deliberately quiet: `mods` still reports the skip, but the CLI does
+            // not print a note on every default run.
+            mods_[manifests[i].info].error=manifests[i].id+" skipped by caller";
+            continue;
+        }
         if(manifests[i].api_version!=1) {
             const std::string message=manifests[i].id+" requires mod API "+std::to_string(manifests[i].api_version)+", host supports API 1";
             diagnostics_.push_back(message); mods_[manifests[i].info].error=message;

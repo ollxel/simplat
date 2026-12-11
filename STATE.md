@@ -54,7 +54,16 @@ stone on mountain outcrops and build the first `core.kiln` before the F6 clay ->
 brick -> hut chain takes over. Both parts are gated so golden worlds never enter
 them: the trail is rendering-only (excluded from `state_hash`) and the kiln AI
 only runs when a city exists. Snapshot v7 persists stone and the visual trail and
-migrates v1-v6. The CLI ASCII output is still byte-identical to F2/F3/F4/F5/F6.
+migrates v1-v6. F8 then opened the extension boundary to decisions: a mod can
+opt in (`supplies_intents`) to receive an allocation-free `AgentView` per agent
+per tick and return an `ActionIntent` that `World::dispatch_intent` validates and
+executes through the existing action space, while `World::events_since` feeds
+deterministic event rewards. The per-agent loop is one false branch unless an
+intent mod is attached and the world enabled intents (CLI `--neat`), so mod-free
+runs are untouched. The reference consumer is `mods/neat_brain` (deterministic
+NEAT genomes, speciation, evolution, snapshot state), and snapshot v8
+(`SIMPLAT22`) adds a two-byte intent header token plus an explicit `MODS`
+section. The CLI ASCII output is still byte-identical to F2/F3/F4/F5/F6/F7.
 
 ## Actual directory layout (verified by listing the repo)
 
@@ -110,8 +119,8 @@ build/                          CMake build tree (untracked)
 | Agents / factions / social | `include/sim/engine.hpp`, `src/engine.cpp` | Dense `Id` handles. Authoritative standing cell remains integer `micro_x/micro_y` + `position_height`; F5 adds continuous `micro_fx/micro_fy` in `[0,1)` (excluded from `state_hash`), a deterministic random cell+offset on init/spawn/macro entry, and a pure idle wander. Macro movement/pathfinding/RNG stream unchanged; `position_height` follows the authoritative cell. F7 adds the rendering-only trail `visual_micro_x/y` (global metres), `visual_from_x/y` (leg origin) and `move_progress` (0..1, `visual_move_speed=1/3`), advanced once per agent per tick and lerped from the leg origin to the authoritative cell; excluded from `state_hash`, no RNG draws. `World::sync_agent_visual()` re-anchors agents repositioned by hand (tests/mods). |
 | Tick loop | `src/engine.cpp` (`World::step`) | Environment -> per-agent decisions/actions -> social/faction -> mods -> tick advance. **Still unchanged by F2** (phase order and RNG). |
 | Event log / chronicle | `include/sim/engine.hpp`, `src/engine.cpp` | Fixed 131072-event ring, zero allocation per emit. F2 appended 29-31, F4 32-38, F5 appends `StructureCompleted=39`, F6 40-42, F7 appends `StoneGathered=43`. |
-| Snapshot IO | `src/engine.cpp` (`World::save` / `World::load`) | Text format, `SIMPLAT21` (v7) written; `SIMPLAT15`..`SIMPLAT20` migrated on load. v7 appends `visual_micro_x visual_micro_y move_progress stone` per agent; v6-and-older defaults are the authoritative cell, progress 1 and stone 0. |
-| Mod API | `include/sim/mod_api.hpp` | F2 added `ModRegistrar::register_block_type` and `register_tool`; F4 added `ModRegistrar::add_policy` with the `mayor_selection` policy (additive, source-compatible; API version stays 1). |
+| Snapshot IO | `src/engine.cpp` (`World::save` / `World::load`) | Text format, `SIMPLAT22` (v8) written; `SIMPLAT15`..`SIMPLAT21` migrated on load. v7 appends `visual_micro_x visual_micro_y move_progress stone` per agent; v8 appends one intent-flag token to the header and writes a `MODS <n>` section (name + state per mod) only when mods are attached; older defaults are the authoritative cell, progress 1, stone 0 and intents off. |
+| Mod API | `include/sim/mod_api.hpp` | F2 added `ModRegistrar::register_block_type` and `register_tool`; F4 added `ModRegistrar::add_policy` with the `mayor_selection` policy; F8 added `supplies_intents()`/`on_agent_tick(... AgentView, ActionIntent&)` and the `AgentView`/`ActionIntent` PODs (additive, source-compatible; API version stays 1). |
 | Mod loader | `include/sim/mod_loader.hpp`, `src/mod_loader.cpp` | Manifest validation, dependency/cycle resolution, stable `(load_priority, id)` order, native plugins. |
 | Settlement layout | `include/sim/settlement.hpp`, `src/settlement.cpp` | Shared deterministic footprint used by both renderers. |
 | Shared cell palette | `include/sim/render.hpp`, `src/render.cpp` | `GlyphColor` slots, `GlyphSpec`, `macro_glyph()`, `micro_glyph()`, `glyph_color()`, `settlement_micro_glyph()`, `settlement_marker_glyph()`. Both renderers take their glyph from here, so the CLI map and the window can never disagree. The ASCII SGR table is the pre-F3 per-glyph switch expressed as data; `render_macro_map` still emits the identical byte stream. |
@@ -228,8 +237,8 @@ Severity: **blocking** — same rule: stop and report instead of coding.
 
 ## Snapshot format version + migration notes
 
-- **Current writer: `SIMPLAT21` (format v7).**
-- **Legacy readers: `SIMPLAT15`..`SIMPLAT20` (v1-v6), migrated automatically.**
+- **Current writer: `SIMPLAT22` (format v8).**
+- **Legacy readers: `SIMPLAT15`..`SIMPLAT21` (v1-v7), migrated automatically.**
 - All versions share header token order; v2+ append `grid.micro_count()` as the
   final header field. After the terrain row: v1 has no micro section (regenerated),
   v2 stores 4 hex digits per micro, v3+ stores `base_height` (6 digits) plus
@@ -237,7 +246,12 @@ Severity: **blocking** — same rule: stop and report instead of coding.
   `SITES` (construction sites + built flags). **v6 adds no section**: the new
   faith/goal/dialogue state lives in each agent record. **v7 adds no section
   either**: stone and the visual trail are per-agent tokens, and stone outcrops
-  are derived data regenerated on load.
+  are derived data regenerated on load. **v8 adds one header token** (the mod
+  intent flag, `0`/`1`, exactly two bytes) and an explicit `MODS <n>` section
+  (validated against the header count) containing one `name` line plus
+  `save_state` per mod. The section is written only when mods are attached, so a
+  mod-less snapshot grows by exactly the two-byte token; no agent/per-cell token
+  changed in v8.
 - Agent records: v3 appends `micro_x micro_y position_height`; v4 appends
   `clay brick fire_timer`; v5 appends `micro_fx micro_fy` (9-digit float text);
   v6 appends `faith faith_devotion faith_doubt short_goal goal_target
@@ -257,6 +271,10 @@ Severity: **blocking** — same rule: stop and report instead of coding.
   the loaded visual (rendering-only, the trail keeps gliding); stone outcrops are
   regenerated from terrain. `tests/data/snapshot_v6.txt` is the frozen SIMPLAT20
   fixture for this path.
+- **v7 -> v8**: keep everything; the intent flag defaults to 0 and there is no
+  `MODS` section, so a v7 stream is the v8 layout minus the two-byte header token.
+  `grid_test` synthesises that layout from a mod-free v8 save and asserts the
+  state hash survives the downgrade.
 - Migration never reinterprets macro/agent/faction/event/mod state.
 - `state_hash()` still excludes the micro layer, clay nodes and stone outcrops; it
   also **excludes** `faith/faith_devotion/faith_doubt/short_goal/goal_target/
@@ -264,7 +282,9 @@ Severity: **blocking** — same rule: stop and report instead of coding.
   (`visual_micro_x/visual_micro_y/visual_from_x/visual_from_y/move_progress`) so
   F3-F6 golden hashes stay identical; `stone` is folded only when non-zero.
   Determinism for those fields is enforced by snapshot tests and explicit field
-  comparisons instead.
+  comparisons instead. The v8 intent flag and the `MODS` section layout are not
+  hashed (mod state was already folded per mod); `AgentView`/`ActionIntent` are
+  ephemeral and never stored in an agent record.
 - Block/tool/blueprint/faith registries are derived from built-ins + loaded mods,
   not stored in the snapshot. `core.kiln` is block id 4, `core.brick` id 5; mod
   block ids keep shifting by one per feed (in-tree mods register no blocks).
@@ -296,10 +316,35 @@ Native entry points: `sim_create_mod_v1`, `sim_destroy_mod_v1`.
 Manifest keys: `id`, `version`, `api_version`, `library` (or `factory`),
 `dependencies`, `load_priority`, optional `description`.
 
+F8 additive (API stays 1, all virtuals have default implementations):
+`Mod::supplies_intents()` and
+`Mod::on_agent_tick(World&, uint32_t agent, const AgentView&, ActionIntent&)`.
+`AgentView` is a plain-value snapshot (id, region/city/destination, tick, macro
+position, energy, clay/brick/stone, food/ore/timber/herbs, faith/devotion/doubt,
+short goal, tool tier); `ActionIntent{action,target,argument}` uses `~0u` as
+"none". Engine entry points: `World::enable_mod_intents(bool)`,
+`World::fill_agent_view`, `World::dispatch_intent` (same validation as a CLI
+`action`; ids `>= 0x80000000` outside the builtin range are rejected instead of
+falling through to `climb`), and
+`World::events_since(since_tick, Event* out, capacity)` (binary search + copy, no
+allocation). The per-agent loop runs only when intents were enabled before
+attach (CLI `--neat`) and a mod reports `supplies_intents()`; otherwise it is a
+single false branch with no RNG draw and no allocation. `ModLoader::skip_id`
+keeps opt-in mods such as `sim.neat_brain` out of the default load order, which
+is what preserves the F7 status hash/ASCII.
+
 ## Current milestone / completed task ids
 
-- **Current milestone: 10 - Autonomous economy, faith and dialogue (closed by
-  F7: the economy now bootstraps itself from stone).**
+- **Current milestone: 11 - Mod-supplied decisions and learning agents (closed by
+  F8).**
+- **Completed: F8** (opt-in mod intent channel: `AgentView`/`ActionIntent`,
+  `supplies_intents`/`on_agent_tick`, `fill_agent_view`/`dispatch_intent`/
+  `events_since`, gated per-agent loop; `mods/neat_brain` deterministic NEAT
+  brain enabled by `--neat` (genomes, speciation, crossover/mutation, event
+  rewards, evolution every 360 ticks, persisted state); snapshot v8
+  (`SIMPLAT22`) with a two-byte intent header token and an explicit `MODS`
+  section, all v1-v7 streams still load; 5/5 ctest green). Mod-free macro ASCII
+  is byte-identical to F7.
 - **Completed: F7** (rendering-only visual interpolation: `visual_micro_x/y` +
   leg origin + `move_progress` advanced at a fixed speed, LOCAL agents drawn from
   the trail, `sync_agent_visual` for hand-placed agents; autonomous kiln bootstrap
@@ -347,6 +392,40 @@ Manifest keys: `id`, `version`, `api_version`, `library` (or `factory`),
   dispatch, RNG stream split, snapshot v2 + v1 migration).
 - Previously completed (README): milestones 1-4 (core/CLI, mod SDK,
   inspector/map, bounded memory).
+
+## Verified numbers (F8)
+
+- **CLI byte-identity**: macro ASCII SHA-256 after F8 is identical to the F7
+  baseline for seeds 1/42/12345 (`NO_COLOR=1 ./build/simplat <seed> 300 --batch 200`,
+  128x48): `e2a9db46…`, `f6707590…`, `36be1aa1…`. `sim.neat_brain` is kept out of
+  the default load order by `ModLoader::skip_id`, so the rendered status hash line
+  (which folds mod names/state) is unchanged.
+- **--neat determinism**: seed 7 / 300 agents / 200 ticks twice →
+  `1054df6f85522508c24ff9c376e549fbb4c2a768366c8dc0520f5e081787f83f` both times;
+  two 300-agent 200-tick `--neat` snapshots are byte-identical (**5,394,989 B**),
+  both `SIMPLAT22`, with a `MODS 3` section and a clean reload.
+- **Snapshot**: 0-agent 128x48 no-mod bench snapshot **3,708,289 B** (F7
+  3,708,287, exactly +2: the intent header token). A mod-less v8 snapshot has no
+  MODS section. Save/load ~40/70 ms.
+- **Tests**: `ctest` 5/5 green (smoke ~2.1 s, now also loads the third mod; grid
+  ~0.7 s including the v7-layout downgrade; blocks ~0.6 s including the mod-free
+  golden; neat ~0.5 s; view ~1.2 s). New coverage: genome
+  determinism/mutation/crossover, speciation, forward-pass bounds, intent gates
+  and dispatch, 0 allocations for the per-agent hook and dispatch loops, v8
+  mod-state round-trip and mod-name mismatch rejection, the F8 mod-free macro
+  golden, and v7-layout migration.
+- **Tick cost** (noisy host): `bench` empty 0.000078 ms (F7 0.000107), 1000
+  agents 0.2148-0.2385 ms (F7 0.2088) — within run-to-run noise; the added
+  per-agent work is one branch when no intent mod is loaded.
+- **Memory / IDs**: no `Agent` field was added (`sizeof(Agent)` stays 208 B);
+  `AgentView`/`ActionIntent` are stack PODs. Builtin ids unchanged
+  (`0x80000000`-`0x80000006`); `~0u` is the empty-intent sentinel.
+  `mods/neat_brain` uses load_priority 300, so the `--neat` order is
+  bounded_memory(100) → settlement_watcher(200) → neat_brain(300).
+- **Allocation**: the inert intent path is 0 allocations over 128 ticks; the
+  enabled per-agent hook (256 calls) and `dispatch_intent` (64 calls) are 0
+  allocations. Failed intents still write the engine's existing
+  `last_action_error_` diagnostic string (pre-F8 behaviour).
 
 ## Verified numbers (F2)
 
@@ -755,6 +834,24 @@ window is not scriptable here, so verify manually:
   asserted before that skip, so only the raster, glyph-coverage and allocation
   assertions are skipped on a GL-less box.
 
+- F8's brain is opt-in twice: `--neat` enables mod intents before the mods load
+  (the flag is queried in `add_mod`/`supplies_intents` at attach time, not
+  retroactively), and `ModLoader::skip_id` keeps `sim.neat_brain` out of the
+  default load order. With several intent mods the first one that supplies a
+  dispatched intent wins that agent/tick.
+- The reference brain only emits existing builtin actions plus its two registered
+  actions (`sim.neat.preach`, `sim.neat.rest`); there is no movement intent, so
+  travel/survival stays with the engine whenever the brain falls through.
+  Evolution runs every 360 ticks and is the only periodic allocation in the mod
+  (genomes are preallocated at attach).
+- A failed intent still allocates inside `execute_builtin_action` because the
+  engine formats `last_action_error_`; that is pre-F8 behaviour and the reason
+  the allocation assertions measure the hook and dispatch paths rather than every
+  rejected gather.
+- `AgentView` is a fixed POD (no strings/spans); extending it is an additive
+  header change but existing mods keep compiling. `events_since` covers the
+  chronicle ring only (not `lore`) and the oldest events fall out at capacity.
+
 ## Off-band note (not a harness task)
 
 Bulk Patroll dialogue-fragment corpus generation (1000+ pieces) is produced by a
@@ -762,30 +859,25 @@ shell script driving a local LLM into `data/patroll/generated/*.json`. The
 harness never generates it; later feeds only consume those files. Neither the
 script nor that data directory exists in the repo yet.
 
-## How to verify F7 quickly
+## How to verify F8 quickly
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j8                        # also embeds assets/fonts/DejaVuSansMono.ttf
-ctest --test-dir build --output-on-failure     # smoke + grid(v2-v6 migration) + blocks(F5/F6/F7) + view
-./build/simplat 42 300 --batch 200             # macro ASCII, byte-identical to F6 (SHA-256 checked)
-./build/simplat_bench                          # init/tick/snapshot numbers
-SIMPLAT_VIEW_DUMP=/tmp/frames ./build/simplat_view_test   # one PNG per level + stack/interpolation cases
-./build/simplat 42 300                         # interactive LOCAL gliding/marker check
+cmake --build build -j8                        # also builds mods/neat_brain
+ctest --test-dir build --output-on-failure     # 5/5: smoke, grid, blocks, neat, view
+NO_COLOR=1 ./build/simplat 42 300 --batch 200 | shasum -a 256   # must equal f6707590…
+./build/simplat 7 300 --batch 200 --neat       # NEAT-driven decisions
+./build/simplat_bench                          # snapshot bytes=3708289 (+2 vs F7)
+SIMPLAT_VIEW_DUMP=/tmp/frames ./build/simplat_view_test   # one PNG per level
 ```
 
 Acceptance spot checks:
-- `NO_COLOR=1 ./build/simplat 42 300 --batch 200 | shasum -a 256` must equal
-  `f6707590…` (the same baseline as F5/F6; seeds 1/12345 are in the F7 numbers).
-- `simplat_blocks_test` runs the zero-action economy world to one
-  `StructureCompleted` (4 brick blocks), the F7 kiln bootstrap (stone ->
-  `core.kiln` -> clay -> bricks -> hut in 70 ticks), `GatherStone`
-  tier/reach/event checks, the visual trail lag/between/snap invariants, the
-  cross-macro kiln seek, birth faith inheritance, vision conversion/devotion,
-  patroll dialogue effects/slot text and the v7 stone/trail round-trip.
-- `simplat_grid_test` loads the frozen `tests/data/snapshot_v6.txt` through the
-  v6 -> v7 migration (authoritative-cell trail, progress 1, stone 0) and matches a
-  fresh replay; the v5 -> v7 path still passes through the same suite.
-- `simplat_view_test` proves a trailing/intermediate visual position and the LOCAL
-  `?` marker change the raster without an atlas change, and that the frame path
-  still allocates nothing.
+- Default macro hashes for seeds 1/42/12345 are the F7 values in "Verified
+  numbers (F8)"; `--neat` runs repeat byte-identically.
+- `simplat_neat_test` covers the seven F8 cases (genome determinism, mutation,
+  crossover, speciation, forward pass, intent gates/dispatch, snapshot
+  round-trip); `simplat_blocks_test` asserts the mod-free macro golden with the
+  F8 engine; `simplat_grid_test` asserts `SIMPLAT22` and loads a hand-downgraded
+  v7-layout stream.
+- `--neat` snapshots are byte-identical across runs and reload with `MODS 3` /
+  `hash_stable=1`.

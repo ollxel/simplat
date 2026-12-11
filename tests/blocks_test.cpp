@@ -32,6 +32,15 @@ void check(bool ok, const std::string& what) {
 uint8_t block_dirt() { return 1; }
 uint8_t block_stone() { return 3; }
 
+uint64_t fnv1a(const std::string& text) {
+    uint64_t h = 0xcbf29ce484222325ULL;
+    for (unsigned char ch : text) {
+        h ^= ch;
+        h *= 0x100000001b3ULL;
+    }
+    return h;
+}
+
 sim::MicroCell& cell_at(sim::World& world, uint16_t mx, uint16_t my, uint8_t ux, uint8_t uy) {
     const uint32_t index = sim::WorldGrid::macro_index(mx, my, world.grid.width());
     return world.grid.micro_at(index, ux, uy);
@@ -594,7 +603,7 @@ void test_snapshot_v5_roundtrip() {
         std::ifstream in(path);
         std::string magic;
         in >> magic;
-        check(magic == "SIMPLAT21", "save writes the v7 magic (SIMPLAT21)");
+        check(magic == "SIMPLAT22", "save writes the v8 magic (SIMPLAT22)");
     }
     const uint64_t expected_state = world.state_hash();
     const uint64_t expected_grid = world.grid_hash();
@@ -1243,6 +1252,21 @@ void test_autonomous_kiln_bootstrap() {
     check(lag_bounded, "the visual trail never lags more than two macro tiles behind");
 }
 
+void test_mod_free_golden() {
+    // F8: the intent channel must be completely inert without an intent mod.
+    // grid_test asserts this fingerprint for the F7 engine; repeating it here
+    // pins the no-mod path against accidental per-agent intent work.
+    sim::World world;
+    world.initialize(1, 120, 128, 48);
+    check(!world.mod_intents_enabled(), "mod intents are off by default");
+    world.step(200);
+    std::ostringstream output;
+    sim::render_status(world, output);
+    sim::render_map(world, output);
+    check(fnv1a(output.str()) == 0x03770b9ce7c37016ULL,
+          "macro ASCII golden is byte-identical with the F8 engine and no mod");
+}
+
 void test_zoom_state_machine_linkage() {
     // Compile-time linkage guard: the block/height model is what the renderer
     // consumes. This keeps the two deliverables coupled without SFML here.
@@ -1294,6 +1318,7 @@ int main() {
     test_autonomous_kiln_bootstrap();
     test_snapshot_v7_state();
     test_city_steady_state_allocation();
+    test_mod_free_golden();
     test_zoom_state_machine_linkage();
     if (failures) {
         std::fprintf(stderr, "blocks_test: %d failure(s)\n", failures);

@@ -198,6 +198,19 @@ mod_bounded_memory/fast:
 .PHONY : mod_bounded_memory/fast
 
 #=============================================================================
+# Target rules for targets named mod_neat_brain
+
+# Build rule for target.
+mod_neat_brain: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 mod_neat_brain
+.PHONY : mod_neat_brain
+
+# fast build rule for target.
+mod_neat_brain/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_neat_brain.dir/build.make CMakeFiles/mod_neat_brain.dir/build
+.PHONY : mod_neat_brain/fast
+
+#=============================================================================
 # Target rules for targets named mod_settlement_watcher
 
 # Build rule for target.
@@ -627,6 +640,19 @@ simplat_blocks_test/fast:
 .PHONY : simplat_blocks_test/fast
 
 #=============================================================================
+# Target rules for targets named simplat_neat_test
+
+# Build rule for target.
+simplat_neat_test: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 simplat_neat_test
+.PHONY : simplat_neat_test
+
+# fast build rule for target.
+simplat_neat_test/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_neat_test.dir/build.make CMakeFiles/simplat_neat_test.dir/build
+.PHONY : simplat_neat_test/fast
+
+#=============================================================================
 # Target rules for targets named simplat_view_test
 
 # Build rule for target.
@@ -699,6 +725,33 @@ mods/bounded_memory/bounded_memory_mod.s: mods/bounded_memory/bounded_memory_mod
 mods/bounded_memory/bounded_memory_mod.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_bounded_memory.dir/build.make CMakeFiles/mod_bounded_memory.dir/mods/bounded_memory/bounded_memory_mod.cpp.s
 .PHONY : mods/bounded_memory/bounded_memory_mod.cpp.s
+
+mods/neat_brain/neat_brain.o: mods/neat_brain/neat_brain.cpp.o
+.PHONY : mods/neat_brain/neat_brain.o
+
+# target to build an object file
+mods/neat_brain/neat_brain.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_neat_brain.dir/build.make CMakeFiles/mod_neat_brain.dir/mods/neat_brain/neat_brain.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_neat_test.dir/build.make CMakeFiles/simplat_neat_test.dir/mods/neat_brain/neat_brain.cpp.o
+.PHONY : mods/neat_brain/neat_brain.cpp.o
+
+mods/neat_brain/neat_brain.i: mods/neat_brain/neat_brain.cpp.i
+.PHONY : mods/neat_brain/neat_brain.i
+
+# target to preprocess a source file
+mods/neat_brain/neat_brain.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_neat_brain.dir/build.make CMakeFiles/mod_neat_brain.dir/mods/neat_brain/neat_brain.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_neat_test.dir/build.make CMakeFiles/simplat_neat_test.dir/mods/neat_brain/neat_brain.cpp.i
+.PHONY : mods/neat_brain/neat_brain.cpp.i
+
+mods/neat_brain/neat_brain.s: mods/neat_brain/neat_brain.cpp.s
+.PHONY : mods/neat_brain/neat_brain.s
+
+# target to generate assembly for a file
+mods/neat_brain/neat_brain.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_neat_brain.dir/build.make CMakeFiles/mod_neat_brain.dir/mods/neat_brain/neat_brain.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_neat_test.dir/build.make CMakeFiles/simplat_neat_test.dir/mods/neat_brain/neat_brain.cpp.s
+.PHONY : mods/neat_brain/neat_brain.cpp.s
 
 mods/settlement_watcher/settlement_watcher.o: mods/settlement_watcher/settlement_watcher.cpp.o
 .PHONY : mods/settlement_watcher/settlement_watcher.o
@@ -940,6 +993,30 @@ tests/grid_test.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_grid_test.dir/build.make CMakeFiles/simplat_grid_test.dir/tests/grid_test.cpp.s
 .PHONY : tests/grid_test.cpp.s
 
+tests/neat_test.o: tests/neat_test.cpp.o
+.PHONY : tests/neat_test.o
+
+# target to build an object file
+tests/neat_test.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_neat_test.dir/build.make CMakeFiles/simplat_neat_test.dir/tests/neat_test.cpp.o
+.PHONY : tests/neat_test.cpp.o
+
+tests/neat_test.i: tests/neat_test.cpp.i
+.PHONY : tests/neat_test.i
+
+# target to preprocess a source file
+tests/neat_test.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_neat_test.dir/build.make CMakeFiles/simplat_neat_test.dir/tests/neat_test.cpp.i
+.PHONY : tests/neat_test.cpp.i
+
+tests/neat_test.s: tests/neat_test.cpp.s
+.PHONY : tests/neat_test.s
+
+# target to generate assembly for a file
+tests/neat_test.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_neat_test.dir/build.make CMakeFiles/simplat_neat_test.dir/tests/neat_test.cpp.s
+.PHONY : tests/neat_test.cpp.s
+
 tests/smoke.o: tests/smoke.cpp.o
 .PHONY : tests/smoke.o
 
@@ -1030,12 +1107,14 @@ help:
 	@echo "... NightlyTest"
 	@echo "... NightlyUpdate"
 	@echo "... mod_bounded_memory"
+	@echo "... mod_neat_brain"
 	@echo "... mod_settlement_watcher"
 	@echo "... simcore"
 	@echo "... simplat"
 	@echo "... simplat_bench"
 	@echo "... simplat_blocks_test"
 	@echo "... simplat_grid_test"
+	@echo "... simplat_neat_test"
 	@echo "... simplat_smoke"
 	@echo "... simplat_view_test"
 	@echo "... generated/embedded_font.o"
@@ -1044,6 +1123,9 @@ help:
 	@echo "... mods/bounded_memory/bounded_memory_mod.o"
 	@echo "... mods/bounded_memory/bounded_memory_mod.i"
 	@echo "... mods/bounded_memory/bounded_memory_mod.s"
+	@echo "... mods/neat_brain/neat_brain.o"
+	@echo "... mods/neat_brain/neat_brain.i"
+	@echo "... mods/neat_brain/neat_brain.s"
 	@echo "... mods/settlement_watcher/settlement_watcher.o"
 	@echo "... mods/settlement_watcher/settlement_watcher.i"
 	@echo "... mods/settlement_watcher/settlement_watcher.s"
@@ -1074,6 +1156,9 @@ help:
 	@echo "... tests/grid_test.o"
 	@echo "... tests/grid_test.i"
 	@echo "... tests/grid_test.s"
+	@echo "... tests/neat_test.o"
+	@echo "... tests/neat_test.i"
+	@echo "... tests/neat_test.s"
 	@echo "... tests/smoke.o"
 	@echo "... tests/smoke.i"
 	@echo "... tests/smoke.s"

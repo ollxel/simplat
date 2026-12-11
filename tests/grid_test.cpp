@@ -252,7 +252,7 @@ void test_snapshot_v2_roundtrip() {
         std::ifstream in(path);
         std::string magic;
         in >> magic;
-        check(magic == "SIMPLAT21", "save writes the v7 magic (SIMPLAT21)");
+        check(magic == "SIMPLAT22", "save writes the v8 magic (SIMPLAT22)");
     }
 
     sim::World restored;
@@ -526,6 +526,42 @@ void test_error_paths() {
 }
 }
 
+void test_snapshot_v7_layout_migration() {
+    // v8 adds exactly one header token (the mod intent flag) and a MODS section
+    // only when mods are attached. Downgrade a mod-free v8 stream to the v7
+    // layout and check that it migrates silently.
+    const auto path = std::filesystem::temp_directory_path() / "simplat-v7-layout.snapshot";
+    sim::World world;
+    world.initialize(9, 3, 32, 24);
+    world.step(20);
+    const uint64_t expected = world.state_hash();
+    std::string error;
+    check(world.save(path, error), "v8 save succeeds: " + error);
+    std::string text;
+    {
+        std::ifstream in(path, std::ios::binary);
+        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    const size_t newline = text.find('\n');
+    check(newline != std::string::npos, "snapshot header line exists");
+    std::string header = text.substr(0, newline);
+    check(header.rfind("SIMPLAT22 ", 0) == 0, "v8 header starts with SIMPLAT22");
+    check(header.size() > 2 && header.compare(header.size() - 2, 2, " 0") == 0,
+          "v8 header ends with the two-byte intent flag");
+    header.replace(0, 9, "SIMPLAT21");
+    header.resize(header.size() - 2);
+    text = header + text.substr(newline);
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out << text;
+    }
+    sim::World restored;
+    restored.initialize(1, 1);
+    check(restored.load(path, error), "v7 layout loads as v8: " + error);
+    check(restored.state_hash() == expected, "v7 layout migration preserves the state hash");
+    std::filesystem::remove(path);
+}
+
 int main() {
     // Goldens are colour-free; force the same rendering mode regardless of env.
     setenv("NO_COLOR", "1", 1);
@@ -542,6 +578,7 @@ int main() {
     test_snapshot_v4_migration();
     test_snapshot_v5_migration();
     test_snapshot_v6_migration();
+    test_snapshot_v7_layout_migration();
     test_error_paths();
     if (failures) {
         std::fprintf(stderr, "grid_test: %d failure(s)\n", failures);

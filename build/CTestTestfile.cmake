@@ -10,5 +10,7 @@ add_test([=[simplat_grid_test]=] "/Users/noname/projects/simplat/build/simplat_g
 set_tests_properties([=[simplat_grid_test]=] PROPERTIES  _BACKTRACE_TRIPLES "/Users/noname/projects/simplat/CMakeLists.txt;95;add_test;/Users/noname/projects/simplat/CMakeLists.txt;0;")
 add_test([=[simplat_blocks_test]=] "/Users/noname/projects/simplat/build/simplat_blocks_test")
 set_tests_properties([=[simplat_blocks_test]=] PROPERTIES  _BACKTRACE_TRIPLES "/Users/noname/projects/simplat/CMakeLists.txt;100;add_test;/Users/noname/projects/simplat/CMakeLists.txt;0;")
+add_test([=[simplat_neat_test]=] "/Users/noname/projects/simplat/build/simplat_neat_test")
+set_tests_properties([=[simplat_neat_test]=] PROPERTIES  _BACKTRACE_TRIPLES "/Users/noname/projects/simplat/CMakeLists.txt;108;add_test;/Users/noname/projects/simplat/CMakeLists.txt;0;")
 add_test([=[simplat_view_test]=] "/Users/noname/projects/simplat/build/simplat_view_test")
-set_tests_properties([=[simplat_view_test]=] PROPERTIES  SKIP_RETURN_CODE "77" _BACKTRACE_TRIPLES "/Users/noname/projects/simplat/CMakeLists.txt;106;add_test;/Users/noname/projects/simplat/CMakeLists.txt;0;")
+set_tests_properties([=[simplat_view_test]=] PROPERTIES  SKIP_RETURN_CODE "77" _BACKTRACE_TRIPLES "/Users/noname/projects/simplat/CMakeLists.txt;114;add_test;/Users/noname/projects/simplat/CMakeLists.txt;0;")

@@ -1,5 +1,6 @@
 /Users/noname/projects/simplat/build/CMakeFiles/simcore.dir
 /Users/noname/projects/simplat/build/CMakeFiles/mod_bounded_memory.dir
+/Users/noname/projects/simplat/build/CMakeFiles/mod_neat_brain.dir
 /Users/noname/projects/simplat/build/CMakeFiles/mod_settlement_watcher.dir
 /Users/noname/projects/simplat/build/CMakeFiles/simplat.dir
 /Users/noname/projects/simplat/build/CMakeFiles/Experimental.dir
@@ -33,6 +34,7 @@
 /Users/noname/projects/simplat/build/CMakeFiles/simplat_smoke.dir
 /Users/noname/projects/simplat/build/CMakeFiles/simplat_grid_test.dir
 /Users/noname/projects/simplat/build/CMakeFiles/simplat_blocks_test.dir
+/Users/noname/projects/simplat/build/CMakeFiles/simplat_neat_test.dir
 /Users/noname/projects/simplat/build/CMakeFiles/simplat_view_test.dir
 /Users/noname/projects/simplat/build/CMakeFiles/simplat_bench.dir
 /Users/noname/projects/simplat/build/CMakeFiles/test.dir

@@ -32,7 +32,7 @@ int main() {
     sim::World a,b;
     a.initialize(42,1000); b.initialize(42,1000);
     if(!load_native_mods(loader_a,a,error)||!load_native_mods(loader_b,b,error)){std::cerr<<error<<'\n';return 1;}
-    if(loader_a.load_order().size()!=2||loader_a.load_order()[0]!="sim.bounded_memory"||loader_a.load_order()[1]!="sim.settlement_watcher")return 12;
+    if(loader_a.load_order().size()!=3||loader_a.load_order()[0]!="sim.bounded_memory"||loader_a.load_order()[1]!="sim.settlement_watcher"||loader_a.load_order()[2]!="sim.neat_brain")return 12;
     a.step(500); b.step(500);
     if(a.state_hash()!=b.state_hash())return 1;
     uint64_t energy=0; for(sim::Id id:a.active_agent_ids())energy+=uint64_t(std::max(0,a.agents[id].energy));
@@ -61,7 +61,7 @@ int main() {
     sim::ModLoader manifest_loader;
     sim::World from_manifest; from_manifest.initialize(8,4);
     if(!load_native_mods(manifest_loader,from_manifest,error))return 11;
-    if(manifest_loader.load_order().size()!=2||manifest_loader.load_order()[0]!="sim.bounded_memory"||manifest_loader.load_order()[1]!="sim.settlement_watcher")return 12;
+    if(manifest_loader.load_order().size()!=3||manifest_loader.load_order()[0]!="sim.bounded_memory"||manifest_loader.load_order()[1]!="sim.settlement_watcher"||manifest_loader.load_order()[2]!="sim.neat_brain")return 12;
     if(from_manifest.registered_components().empty()||from_manifest.registered_actions().empty())return 13;
 
     const auto mod_dir=std::filesystem::temp_directory_path()/"simplat-mod-order";

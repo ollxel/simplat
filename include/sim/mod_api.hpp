@@ -13,6 +13,32 @@ using ActionCallback=std::function<void(World&,uint32_t actor,uint32_t target,in
 // CityId) and `policy` is the registered policy name.
 using PolicyCallback=std::function<bool(World&,std::string_view policy,uint32_t context,uint32_t& choice)>;
 
+// F8: allocation-free, read-only snapshot of one agent handed to intent mods.
+// Plain POD on purpose (no engine types, no strings) so the extension boundary
+// stays stable and a mod needs no access to World internals to decide.
+struct AgentView {
+    uint32_t id{~0u};
+    uint32_t location{~0u};     // macro region id
+    uint32_t city{~0u};         // CityId, ~0u when the agent is not in a city
+    uint32_t destination{~0u};  // current travel destination, ~0u when idle
+    uint64_t tick{};
+    uint16_t x{}, y{};          // macro coordinates
+    int32_t energy{};
+    uint16_t clay{}, brick{}, stone{};
+    uint16_t inventory[4]{};    // ResourceKind order: Food, Ore, Timber, Herbs
+    uint8_t faith{255};         // 255 = non-believer
+    uint8_t devotion{}, doubt{}, short_goal{}, tool_tier{};
+};
+
+// F8: one action a mod asks the engine to perform for an agent this tick.
+// `~0u` means "no intent"; any other id is validated by World::dispatch_intent
+// exactly like a caller of execute_action().
+struct ActionIntent {
+    uint32_t action{~0u};
+    uint32_t target{~0u};
+    int32_t argument{};
+};
+
 class ModRegistrar {
 public:
     virtual ~ModRegistrar() = default;
@@ -39,6 +65,13 @@ public:
     virtual void on_birth(World&,uint32_t child,uint32_t parent_a,uint32_t parent_b) { (void)child; (void)parent_a; (void)parent_b; }
     virtual void on_death(World&,uint32_t agent) { (void)agent; }
     virtual void on_tick(World& world, uint64_t tick) = 0;
+    // F8 additive intent hook. Default is inert. The engine calls it once per
+    // agent per tick only for mods that report supplies_intents() and only when
+    // the world enabled mod intents (CLI `--neat`). Return true with `intent`
+    // filled to ask World::dispatch_intent; a false return or a rejected intent
+    // falls through to the engine's own decision logic.
+    virtual bool supplies_intents() const noexcept { return false; }
+    virtual bool on_agent_tick(World&, uint32_t agent, const AgentView&, ActionIntent&) { (void)agent; return false; }
     virtual bool known_resource(uint32_t agent, uint32_t current, uint32_t& location, uint8_t& confidence) const { (void)agent; (void)current; (void)location; (void)confidence; return false; }
     virtual void inspect_agent(const World& world,uint32_t agent,std::ostream& out) const { (void)world; (void)agent; (void)out; }
     virtual uint64_t state_hash() const noexcept { return 0; }

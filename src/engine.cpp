@@ -33,6 +33,11 @@ void EventLog::push(const Event& e) noexcept {
     else { events_[begin_]=e; begin_=(begin_+1)%capacity; ++dropped_; }
 }
 const Event& EventLog::at(size_t i) const noexcept { return events_[(begin_+i)%capacity]; }
+size_t EventLog::first_at_or_after(uint64_t tick) const noexcept {
+    size_t lo=0,hi=size_;
+    while(lo<hi){const size_t mid=(lo+hi)/2;if(at(mid).tick<tick)lo=mid+1;else hi=mid;}
+    return lo;
+}
 void EventLog::restore(const Event* e,size_t n,uint64_t d) noexcept {
     begin_=0; size_=std::min(n,capacity); dropped_=d;
     for(size_t i=0;i<size_;++i) events_[i]=e[i];
@@ -1843,9 +1848,44 @@ Id World::next_region(Id from,Id target) const noexcept {
 
 void World::add_mod(Mod& mod) {
     mods_.push_back(&mod); mod_enabled_.push_back(1);
-    try { WorldRegistrar registrar(*this,components_,actions_,action_callbacks_,action_owners_,mods_.size()-1); mod.on_register(registrar); mod.on_attach(*this,uint32_t(agents.size())); }
+    try { WorldRegistrar registrar(*this,components_,actions_,action_callbacks_,action_owners_,mods_.size()-1); mod.on_register(registrar); mod.on_attach(*this,uint32_t(agents.size())); if(mod_intents_enabled_&&mod.supplies_intents())mod_supplies_intents_=true; }
     catch(const std::exception& e) { mod_enabled_.back()=0; mod_errors_.push_back(std::string(mod.name())+" initialization failed: "+e.what()); }
     catch(...) { mod_enabled_.back()=0; mod_errors_.push_back(std::string(mod.name())+" initialization failed: unknown exception"); }
+}
+void World::enable_mod_intents(bool on) noexcept {
+    mod_intents_enabled_=on;
+    mod_supplies_intents_=false;
+    if(!on)return;
+    for(Mod* mod:mods_)if(mod->supplies_intents()){mod_supplies_intents_=true;break;}
+}
+void World::fill_agent_view(Id agent,AgentView& out) const noexcept {
+    out=AgentView{};
+    if(agent>=agents.size()||!agents[agent].active)return;
+    const Agent& a=agents[agent];
+    out.id=agent;out.location=a.location;out.city=city_of_agent(agent);out.destination=a.destination;
+    out.tick=tick;out.x=a.x;out.y=a.y;out.energy=a.energy;
+    out.clay=a.clay;out.brick=a.brick;out.stone=a.stone;
+    for(size_t k=0;k<4;++k)out.inventory[k]=a.inventory[k];
+    out.faith=a.faith;out.devotion=a.faith_devotion;out.doubt=a.faith_doubt;
+    out.short_goal=a.short_goal;out.tool_tier=tool_tier(agent);
+}
+bool World::dispatch_intent(Id agent,const ActionIntent& intent) {
+    if(intent.action==UINT32_MAX||agent>=agents.size()||!agents[agent].active)return false;
+    // execute_builtin_action() falls through to climb() for ids outside the
+    // documented range, so an unknown high id must be rejected here instead of
+    // being reinterpreted as another action.
+    if(intent.action>=uint32_t(BuiltinAction::PlaceBlock)&&intent.action<=uint32_t(BuiltinAction::GatherStone))
+        return execute_builtin_action(intent.action,agent,intent.target,intent.argument);
+    if(intent.action>=uint32_t(BuiltinAction::PlaceBlock))return false;
+    return execute_action(intent.action,agent,intent.target,intent.argument);
+}
+size_t World::events_since(uint64_t since_tick,Event* out,size_t capacity) const noexcept {
+    if(!out||!capacity)return 0;
+    const size_t first=chronicle.first_at_or_after(since_tick);
+    const size_t available=chronicle.size()-first;
+    const size_t count=available<capacity?available:capacity;
+    for(size_t i=0;i<count;++i)out[i]=chronicle.at(first+i);
+    return count;
 }
 uint32_t World::population_at(Id loc) const noexcept { uint32_t count=0; for(Id id:active_ids_) count+=agents[id].active&&agents[id].location==loc; return count; }
 void World::record_presence(PresenceRecord record) noexcept {
@@ -2405,12 +2445,28 @@ void World::step(uint32_t count) {
                                                                                  :faiths_[size_t((vh>>2)%faiths_.size())].id;
                 receive_vision(i,source,nullptr);
             }
+            // F8 mod intent channel. One false branch when no intent mod is
+            // attached/enabled: no RNG draws, no allocation, no state change.
+            bool mod_acted=false;
+            if(mod_supplies_intents_) {
+                AgentView view;
+                fill_agent_view(i,view);
+                for(size_t m=0;m<mods_.size();++m) {
+                    if(!mod_enabled_[m])continue;
+                    ActionIntent intent;
+                    bool supplied=false;
+                    try { supplied=mods_[m]->supplies_intents()&&mods_[m]->on_agent_tick(*this,i,view,intent); }
+                    catch(const std::exception& e) { mod_enabled_[m]=0; mod_errors_.push_back(std::string(mods_[m]->name())+" intent hook failed at tick "+std::to_string(tick)+": "+e.what()); record({tick,uint16_t(EventType::ModError),Id(m)}); }
+                    catch(...) { mod_enabled_[m]=0; mod_errors_.push_back(std::string(mods_[m]->name())+" intent hook failed at tick "+std::to_string(tick)+": unknown exception"); record({tick,uint16_t(EventType::ModError),Id(m)}); }
+                    if(supplied&&dispatch_intent(i,intent)){mod_acted=true;break;}
+                }
+            }
             // F5 construction: one utility gate before the gather/travel choice.
             // It only fires for an idle agent with spare energy and bricks, and a
             // failed attempt falls straight through to normal survival behaviour.
             bool construction_acted=false;
             bool f6_acted=false;
-            if(a.destination==invalid_id&&a.energy>=construction_min_energy) {
+            if(!mod_acted&&a.destination==invalid_id&&a.energy>=construction_min_energy) {
                 if(a.brick>0) {
                     Id construction_site=invalid_id;
                     if(choose_construction_site(i,construction_site,nullptr))
@@ -2434,7 +2490,7 @@ void World::step(uint32_t count) {
             // normal survival/travel decision cannot hijack the job mid-cycle.
             if(a.destination==invalid_id&&a.fire_timer>0&&has_kiln_)f6_acted=true;
             if(a.destination!=invalid_id) move_one_tile(a,tick,i,*this);
-            else if(!construction_acted&&!f6_acted) {
+            else if(!construction_acted&&!f6_acted&&!mod_acted) {
                 Id remembered=invalid_id; uint8_t confidence=0;
                 const bool knows=known_resource(i,a.location,remembered,confidence);
                 const bool low_energy=a.energy<66;
@@ -2746,7 +2802,7 @@ uint64_t World::grid_hash() const noexcept {
 
 bool World::save(const std::filesystem::path& path,std::string& error) const {
     std::ofstream out(path,std::ios::binary|std::ios::trunc);if(!out){error="cannot open snapshot for writing";return false;}
-    out<<"SIMPLAT21 "<<seed<<' '<<tick<<' '<<width<<' '<<height<<' '<<region_cols<<' '<<region_rows<<' '<<presence_count<<' '<<presence_dropped<<' '<<lore.size()<<' '<<lore.dropped()<<' '<<locations.size()<<' '<<edges.size()<<' '<<agents.size()<<' '<<factions.size()<<' '<<chronicle.size()<<' '<<chronicle.dropped()<<' '<<mods_.size()<<' '<<max_agent_slots_<<' '<<active_ids_.size()<<' '<<free_slots_.size()<<' '<<grid.micro_count()<<'\n';
+    out<<"SIMPLAT22 "<<seed<<' '<<tick<<' '<<width<<' '<<height<<' '<<region_cols<<' '<<region_rows<<' '<<presence_count<<' '<<presence_dropped<<' '<<lore.size()<<' '<<lore.dropped()<<' '<<locations.size()<<' '<<edges.size()<<' '<<agents.size()<<' '<<factions.size()<<' '<<chronicle.size()<<' '<<chronicle.dropped()<<' '<<mods_.size()<<' '<<max_agent_slots_<<' '<<active_ids_.size()<<' '<<free_slots_.size()<<' '<<grid.micro_count()<<' '<<(mod_supplies_intents_?1:0)<<'\n';
     for(auto t:terrain)out<<unsigned(t)<<' ';out<<'\n';
     // World micro layer: one line per macro cell, 100 micros as 6 hex digits
     // each (elevation byte, packed detail byte, terrain surface height byte).
@@ -2815,23 +2871,32 @@ bool World::save(const std::filesystem::path& path,std::string& error) const {
     for(size_t i=0;i<presence_count;++i){const auto&r=presence_history[(presence_begin+i)%presence_history_capacity];out<<r.tick<<' '<<r.agent<<' '<<r.generation<<' '<<r.from<<' '<<r.to<<' '<<unsigned(r.kind)<<'\n';}
     for(size_t i=0;i<chronicle.size();++i){const auto&e=chronicle.at(i);out<<e.tick<<' '<<e.type<<' '<<e.actor<<' '<<e.subject<<' '<<e.value<<' '<<e.origin<<' '<<e.x<<' '<<e.y<<' '<<int(e.dx)<<' '<<int(e.dy)<<' '<<e.actor_generation<<' '<<e.subject_generation<<' '<<e.other_generation<<'\n';}
     out<<"LORE\n";for(size_t i=0;i<lore.size();++i){const auto&e=lore.at(i);out<<e.tick<<' '<<e.type<<' '<<e.actor<<' '<<e.subject<<' '<<e.value<<' '<<e.origin<<' '<<e.x<<' '<<e.y<<' '<<int(e.dx)<<' '<<int(e.dy)<<' '<<e.actor_generation<<' '<<e.subject_generation<<' '<<e.other_generation<<'\n';}
-    try{for(const Mod* mod:mods_){out<<mod->name()<<'\n';mod->save_state(out);}}catch(const std::exception&e){error=std::string("mod snapshot hook failed: ")+e.what();return false;}catch(...){error="mod snapshot hook failed: unknown exception";return false;}
+    // F8: the mod-state block is an explicit, validated section. It is omitted
+    // for a mod-less world so the 0-agent golden snapshot grows by exactly the
+    // two-byte intent-flag token in the header.
+    if(!mods_.empty()) {
+        out<<"MODS "<<mods_.size()<<'\n';
+        try{for(const Mod* mod:mods_){out<<mod->name()<<'\n';mod->save_state(out);}}catch(const std::exception&e){error=std::string("mod snapshot hook failed: ")+e.what();return false;}catch(...){error="mod snapshot hook failed: unknown exception";return false;}
+    }
     if(!out){error="snapshot write failed";return false;}return true;
 }
 bool World::load(const std::filesystem::path& path,std::string& error) {
     std::ifstream in(path,std::ios::binary);std::string magic;
     uint64_t s=0,t=0,dropped=0,micro_total=0;size_t nl=0,ne=0,na=0,nf=0,nlog=0,nmods=0,max_slots=0,nactive=0,nfree=0,nhistory=0,nlore=0;uint64_t history_dropped=0,lore_dropped=0;uint16_t ww=0,hh=0,rc=0,rr=0;
     if(!(in>>magic)){error="cannot read snapshot header";return false;}
-    if(magic!="SIMPLAT15"&&magic!="SIMPLAT16"&&magic!="SIMPLAT17"&&magic!="SIMPLAT18"&&magic!="SIMPLAT19"&&magic!="SIMPLAT20"&&magic!="SIMPLAT21"){error="unsupported snapshot format '"+magic+"' (expected SIMPLAT15..SIMPLAT21)";return false;}
+    if(magic!="SIMPLAT15"&&magic!="SIMPLAT16"&&magic!="SIMPLAT17"&&magic!="SIMPLAT18"&&magic!="SIMPLAT19"&&magic!="SIMPLAT20"&&magic!="SIMPLAT21"&&magic!="SIMPLAT22"){error="unsupported snapshot format '"+magic+"' (expected SIMPLAT15..SIMPLAT22)";return false;}
     const bool has_micro=magic!="SIMPLAT15";
-    const bool has_blocks=magic=="SIMPLAT17"||magic=="SIMPLAT18"||magic=="SIMPLAT19"||magic=="SIMPLAT20"||magic=="SIMPLAT21";
-    const bool has_agent_micro=magic=="SIMPLAT17"||magic=="SIMPLAT18"||magic=="SIMPLAT19"||magic=="SIMPLAT20"||magic=="SIMPLAT21";
-    const bool has_city_state=magic=="SIMPLAT18"||magic=="SIMPLAT19"||magic=="SIMPLAT20"||magic=="SIMPLAT21";
-    const bool has_construction=magic=="SIMPLAT19"||magic=="SIMPLAT20"||magic=="SIMPLAT21";
-    const bool has_faith=magic=="SIMPLAT20"||magic=="SIMPLAT21";
-    const bool has_visual=magic=="SIMPLAT21";
+    const bool has_blocks=magic=="SIMPLAT17"||magic=="SIMPLAT18"||magic=="SIMPLAT19"||magic=="SIMPLAT20"||magic=="SIMPLAT21"||magic=="SIMPLAT22";
+    const bool has_agent_micro=magic=="SIMPLAT17"||magic=="SIMPLAT18"||magic=="SIMPLAT19"||magic=="SIMPLAT20"||magic=="SIMPLAT21"||magic=="SIMPLAT22";
+    const bool has_city_state=magic=="SIMPLAT18"||magic=="SIMPLAT19"||magic=="SIMPLAT20"||magic=="SIMPLAT21"||magic=="SIMPLAT22";
+    const bool has_construction=magic=="SIMPLAT19"||magic=="SIMPLAT20"||magic=="SIMPLAT21"||magic=="SIMPLAT22";
+    const bool has_faith=magic=="SIMPLAT20"||magic=="SIMPLAT21"||magic=="SIMPLAT22";
+    const bool has_visual=magic=="SIMPLAT21"||magic=="SIMPLAT22";
+    const bool has_intent=magic=="SIMPLAT22";
     if(!(in>>s>>t>>ww>>hh>>rc>>rr>>nhistory>>history_dropped>>nlore>>lore_dropped>>nl>>ne>>na>>nf>>nlog>>dropped>>nmods>>max_slots>>nactive>>nfree)||nl>max_regions||ne>1000000||na>1000000||nf>32||nlog>EventLog::capacity||nhistory>presence_history_capacity||nlore>EventLog::capacity||nmods!=mods_.size()||max_slots<na||max_slots>1000000||nactive>na||nfree>na||nactive+nfree!=na||uint64_t(ww)*hh>UINT32_MAX||ww<8||hh<8||rc!=(ww+region_size-1)/region_size||rr!=(hh+region_size-1)/region_size||uint64_t(rc)*rr!=nl){error="invalid snapshot header, mod count, or size limit";return false;}
     if(has_micro&&(!(in>>micro_total)||micro_total!=uint64_t(ww)*uint64_t(hh)*micro_per_macro_area)){error="invalid snapshot header: micro cell count mismatch";return false;}
+    unsigned mods_intent=0;
+    if(has_intent&&(!(in>>mods_intent)||mods_intent>1)){error="invalid snapshot header: bad mod intent flag";return false;}
     World tmp;tmp.block_types_=block_types_;tmp.tool_types_=tool_types_;tmp.block_type_names_=block_type_names_;tmp.tool_type_names_=tool_type_names_;tmp.blueprints_=blueprints_;tmp.kiln_blueprint_=kiln_blueprint_;tmp.brick_block_type_=brick_block_type_;tmp.kiln_block_type_=kiln_block_type_;tmp.faiths_=faiths_;tmp.seed=s;tmp.tick=t;tmp.presence_history=std::make_unique<PresenceRecord[]>(presence_history_capacity);tmp.presence_begin=0;tmp.presence_count=nhistory;tmp.presence_dropped=history_dropped;tmp.width=ww;tmp.height=hh;tmp.region_cols=rc;tmp.region_rows=rr;tmp.terrain.resize(size_t(ww)*hh);tmp.max_agent_slots_=max_slots;tmp.locations.resize(nl);tmp.edges.resize(ne);tmp.agents.resize(na);tmp.factions.resize(nf);tmp.active_ids_.reserve(max_slots);tmp.free_slots_.reserve(max_slots);tmp.newly_dead_.reserve(max_slots);tmp.territory_presence_.resize(32*nl);tmp.region_residents_.resize(nl);tmp.region_x_sum_.resize(nl);tmp.region_y_sum_.resize(nl);tmp.contact_counts_.resize(nl);tmp.contact_offsets_.resize(nl+1);tmp.contact_cursor_.resize(nl);tmp.contact_local_.resize(max_slots);tmp.contact_ids_.resize(max_slots);for(auto&f:tmp.factions)f.territory.resize((nl+63)/64);
     // F4 scratch/city staging for the load path.
     tmp.clay_nodes.reserve(clay_node_limit);tmp.cities.reserve(city_max_cities);tmp.suburbs.reserve(city_max_suburbs);
@@ -3029,6 +3094,8 @@ bool World::load(const std::filesystem::path& path,std::string& error) {
     std::vector<Event> log(nlog);for(auto&e:log){int dx,dy;if(!(in>>e.tick>>e.type>>e.actor>>e.subject>>e.value>>e.origin>>e.x>>e.y>>dx>>dy>>e.actor_generation>>e.subject_generation>>e.other_generation)){error="truncated chronicle";return false;}e.dx=int8_t(dx);e.dy=int8_t(dy);}tmp.chronicle.restore(log.data(),log.size(),dropped);
     std::string lore_tag;if(!(in>>lore_tag)||lore_tag!="LORE"){error="missing lore history";return false;}std::vector<Event> lore_events(nlore);for(auto&e:lore_events){int dx,dy;if(!(in>>e.tick>>e.type>>e.actor>>e.subject>>e.value>>e.origin>>e.x>>e.y>>dx>>dy>>e.actor_generation>>e.subject_generation>>e.other_generation)){error="truncated lore history";return false;}e.dx=int8_t(dx);e.dy=int8_t(dy);}tmp.lore.restore(lore_events.data(),lore_events.size(),lore_dropped);
     tmp.mods_=mods_;tmp.mod_enabled_=mod_enabled_;tmp.components_=components_;tmp.actions_=actions_;tmp.mod_errors_=mod_errors_;tmp.action_callbacks_=action_callbacks_;tmp.action_owners_=action_owners_;
+    tmp.mod_intents_enabled_=mod_intents_enabled_;tmp.mod_supplies_intents_=(mods_intent!=0)&&!mods_.empty();
+    if(has_intent&&!mods_.empty()){std::string mods_tag;size_t mods_written=0;if(!(in>>mods_tag)||mods_tag!="MODS"||!(in>>mods_written)||mods_written!=mods_.size()){error="invalid snapshot: missing or malformed MODS section";return false;}}
     try{for(Mod* mod:mods_){std::string name;if(!(in>>name)||name!=mod->name()||!mod->load_state(in)){error="snapshot mod state mismatch or invalid state: "+std::string(mod->name());return false;}}}catch(const std::exception&e){error=std::string("mod restore hook failed: ")+e.what();return false;}catch(...){error="mod restore hook failed: unknown exception";return false;}
     tmp.policies_=policies_;tmp.policy_names_=policy_names_;tmp.kiln_block_type_=kiln_block_type_;tmp.blueprints_=blueprints_;tmp.kiln_blueprint_=kiln_blueprint_;tmp.brick_block_type_=brick_block_type_;tmp.kiln_block_type_=kiln_block_type_;tmp.faiths_=faiths_;
     if(!has_city_state) {

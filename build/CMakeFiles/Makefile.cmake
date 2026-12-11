@@ -65,6 +65,7 @@ set(CMAKE_MAKEFILE_PRODUCTS
 set(CMAKE_DEPEND_INFO_FILES
   "CMakeFiles/simcore.dir/DependInfo.cmake"
   "CMakeFiles/mod_bounded_memory.dir/DependInfo.cmake"
+  "CMakeFiles/mod_neat_brain.dir/DependInfo.cmake"
   "CMakeFiles/mod_settlement_watcher.dir/DependInfo.cmake"
   "CMakeFiles/simplat.dir/DependInfo.cmake"
   "CMakeFiles/Experimental.dir/DependInfo.cmake"
@@ -98,6 +99,7 @@ set(CMAKE_DEPEND_INFO_FILES
   "CMakeFiles/simplat_smoke.dir/DependInfo.cmake"
   "CMakeFiles/simplat_grid_test.dir/DependInfo.cmake"
   "CMakeFiles/simplat_blocks_test.dir/DependInfo.cmake"
+  "CMakeFiles/simplat_neat_test.dir/DependInfo.cmake"
   "CMakeFiles/simplat_view_test.dir/DependInfo.cmake"
   "CMakeFiles/simplat_bench.dir/DependInfo.cmake"
   )
