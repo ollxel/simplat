@@ -7,7 +7,26 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(SFML 3 REQUIRED COMPONENTS Graphics Window System)
 
-add_library(simcore STATIC src/engine.cpp src/render.cpp src/settlement.cpp src/view.cpp src/mod_loader.cpp)
+# F3: the monospace font used by the SFML glyph atlas is shipped in the repo and
+# embedded into the binary at build time, so the viewer needs no system font and
+# no runtime asset path. Generation is pure CMake (cmake/embed_font.cmake):
+# no xxd/python/objcopy, i.e. no new dependency.
+set(SIMPLAT_FONT_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/DejaVuSansMono.ttf")
+set(SIMPLAT_FONT_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_font.cpp")
+add_custom_command(
+  OUTPUT "${SIMPLAT_FONT_GENERATED}"
+  COMMAND ${CMAKE_COMMAND}
+          -DASSET_FILE=${SIMPLAT_FONT_SOURCE}
+          -DOUTPUT_FILE=${SIMPLAT_FONT_GENERATED}
+          -DSOURCE_LABEL=assets/fonts/DejaVuSansMono.ttf
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_font.cmake"
+  DEPENDS "${SIMPLAT_FONT_SOURCE}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_font.cmake"
+  COMMENT "Embedding assets/fonts/DejaVuSansMono.ttf into simcore"
+  VERBATIM)
+
+add_library(simcore STATIC
+  src/engine.cpp src/render.cpp src/settlement.cpp src/view.cpp src/mod_loader.cpp
+  "${SIMPLAT_FONT_GENERATED}")
 target_include_directories(simcore PUBLIC include)
 target_link_libraries(simcore PUBLIC SFML::Graphics SFML::Window SFML::System)
 target_compile_options(simcore PRIVATE -Wall -Wextra -Wpedantic)
@@ -67,6 +86,29 @@ if(BUILD_TESTING)
     add_dependencies(simplat_smoke ${SIMPLAT_MOD_TARGETS})
   endif()
   add_test(NAME simplat_smoke COMMAND simplat_smoke)
+
+  # Multi-scale world grid regression: micro determinism, index helpers, macro
+  # ASCII byte-identity golden, and v1 -> v2 snapshot migration.
+  add_executable(simplat_grid_test tests/grid_test.cpp)
+  target_link_libraries(simplat_grid_test PRIVATE simcore)
+  target_compile_definitions(simplat_grid_test PRIVATE SIMPLAT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME simplat_grid_test COMMAND simplat_grid_test)
+
+  # F2: block/climb/tool-tier logic, determinism, snapshot round-trip.
+  add_executable(simplat_blocks_test tests/blocks_test.cpp)
+  target_link_libraries(simplat_blocks_test PRIVATE simcore)
+  add_test(NAME simplat_blocks_test COMMAND simplat_blocks_test)
+
+  # F2: SFML-free zoom state machine + offscreen micro-frame raster test.
+  # Returns 77 (skipped) when no offscreen GL context is available.
+  add_executable(simplat_view_test tests/view_test.cpp)
+  target_link_libraries(simplat_view_test PRIVATE simcore)
+  add_test(NAME simplat_view_test COMMAND simplat_view_test)
+  set_tests_properties(simplat_view_test PROPERTIES SKIP_RETURN_CODE 77)
+
+  # Reproducible perf harness for the perf report; not a timed ctest.
+  add_executable(simplat_bench tests/bench.cpp)
+  target_link_libraries(simplat_bench PRIVATE simcore)
 endif()
 
 install(TARGETS simplat simcore RUNTIME DESTINATION bin LIBRARY DESTINATION lib ARCHIVE DESTINATION lib)

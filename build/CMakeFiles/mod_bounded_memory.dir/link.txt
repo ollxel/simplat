@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG -arch arm64 -bundle -Wl,-headerpad_max_install_names -undefined dynamic_lookup -o libbounded_memory_mod.so CMakeFiles/mod_bounded_memory.dir/mods/bounded_memory/bounded_memory_mod.cpp.o

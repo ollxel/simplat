@@ -1,0 +1,70 @@
+Start testing: Dec 11 16:08 +05
+----------------------------------------------------------
+1/4 Testing: simplat_smoke
+1/4 Test: simplat_smoke
+Command: "/Users/noname/projects/simplat/build/simplat_smoke"
+Directory: /Users/noname/projects/simplat/build
+"simplat_smoke" start time: Dec 11 16:08 +05
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   2.38 sec
+----------------------------------------------------------
+Test Passed.
+"simplat_smoke" end time: Dec 11 16:08 +05
+"simplat_smoke" time elapsed: 00:00:02
+----------------------------------------------------------
+
+2/4 Testing: simplat_grid_test
+2/4 Test: simplat_grid_test
+Command: "/Users/noname/projects/simplat/build/simplat_grid_test"
+Directory: /Users/noname/projects/simplat/build
+"simplat_grid_test" start time: Dec 11 16:08 +05
+Output:
+----------------------------------------------------------
+grid_test: OK
+<end of output>
+Test time =   0.61 sec
+----------------------------------------------------------
+Test Passed.
+"simplat_grid_test" end time: Dec 11 16:08 +05
+"simplat_grid_test" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/4 Testing: simplat_blocks_test
+3/4 Test: simplat_blocks_test
+Command: "/Users/noname/projects/simplat/build/simplat_blocks_test"
+Directory: /Users/noname/projects/simplat/build
+"simplat_blocks_test" start time: Dec 11 16:08 +05
+Output:
+----------------------------------------------------------
+blocks_test: OK
+<end of output>
+Test time =   0.58 sec
+----------------------------------------------------------
+Test Passed.
+"simplat_blocks_test" end time: Dec 11 16:08 +05
+"simplat_blocks_test" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/4 Testing: simplat_view_test
+4/4 Test: simplat_view_test
+Command: "/Users/noname/projects/simplat/build/simplat_view_test"
+Directory: /Users/noname/projects/simplat/build
+"simplat_view_test" start time: Dec 11 16:08 +05
+Output:
+----------------------------------------------------------
+view_test: steady-state allocations over 8 frames at OVERVIEW = 0
+view_test: steady-state allocations over 8 frames at REGION   = 0
+view_test: steady-state allocations over 8 frames at LOCAL    = 0
+view_test: geometry+draw  overview=171.2 us  region=369.3 us  local=66.9 us  (per frame; cells 2048/1590/700, local vertex buffer 8412)
+view_test: OK (city=0 at 10,10; painted/cells overview=819200/2048 region=915840/1590 local=907200/700; colours overview=106 region=331 local=269)
+<end of output>
+Test time =   0.93 sec
+----------------------------------------------------------
+Test Passed.
+"simplat_view_test" end time: Dec 11 16:08 +05
+"simplat_view_test" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 11 16:08 +05
