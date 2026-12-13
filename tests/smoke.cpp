@@ -84,7 +84,10 @@ int main(){
   check(pending.pending_birth_energy[0]>0,"gestation retains the paid offspring energy share");
   const auto snapshot=std::filesystem::temp_directory_path()/"simplat-rnn-pending.snapshot";
   sim::World restored;std::string error;check(pending.save(snapshot,error)&&restored.load(snapshot,error),"snapshot persists the pending offspring transfer");
-  if(restored.agent_capacity())check(restored.state_hash()==pending.state_hash(),"snapshot round-trip preserves recurrent-era SoA and pending-birth state");
+  if(restored.agent_capacity()){
+    check(restored.state_hash()==pending.state_hash(),"snapshot round-trip preserves recurrent-era SoA and pending-birth state");
+    check(restored.cell_occupied(7u*restored.width+7u),"snapshot load invalidates the founder occupancy cache so loaded SoA coordinates are queried immediately");
+  }
   pending.step(4);restored.step(4);check(restored.state_hash()==pending.state_hash(),"resuming a pending gestation remains deterministic after restore");
   std::error_code ec;std::filesystem::remove(snapshot,ec);
 
