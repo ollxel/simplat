@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG -arch arm64 -bundle -Wl,-headerpad_max_install_names -undefined dynamic_lookup -o libsettlement_watcher.so CMakeFiles/mod_settlement_watcher.dir/mods/settlement_watcher/settlement_watcher.cpp.o

@@ -1,0 +1,42 @@
+# CMake build trees and generated binaries
+/build/
+/build-*/
+/cmake-build-*/
+/CMakeFiles/
+/CMakeCache.txt
+/cmake_install.cmake
+/CTestTestfile.cmake
+/Makefile
+/compile_commands.json
+
+# Compiled artifacts
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.app/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Generated dialogue data (reproducible local output)
+/data/patroll/generated/
+
+# Editor / operating-system files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Logs and temporary files
+*.log
+*.tmp

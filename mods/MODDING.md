@@ -32,4 +32,4 @@ extern "C" sim::Mod* sim_create_mod_v1();
 extern "C" void sim_destroy_mod_v1(sim::Mod*);
 ```
 
-The sample `mods/neat_brain` still targets the previous engine and is not built by P1; it will be adapted to this observation/action surface in P2.
+The sample `mods/neat_brain` implements this observation/action surface and is built as a native module by the top-level CMake project.
