@@ -185,19 +185,6 @@ simcore/fast:
 .PHONY : simcore/fast
 
 #=============================================================================
-# Target rules for targets named mod_bounded_memory
-
-# Build rule for target.
-mod_bounded_memory: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 mod_bounded_memory
-.PHONY : mod_bounded_memory
-
-# fast build rule for target.
-mod_bounded_memory/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_bounded_memory.dir/build.make CMakeFiles/mod_bounded_memory.dir/build
-.PHONY : mod_bounded_memory/fast
-
-#=============================================================================
 # Target rules for targets named mod_neat_brain
 
 # Build rule for target.
@@ -209,19 +196,6 @@ mod_neat_brain: cmake_check_build_system
 mod_neat_brain/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_neat_brain.dir/build.make CMakeFiles/mod_neat_brain.dir/build
 .PHONY : mod_neat_brain/fast
-
-#=============================================================================
-# Target rules for targets named mod_settlement_watcher
-
-# Build rule for target.
-mod_settlement_watcher: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 mod_settlement_watcher
-.PHONY : mod_settlement_watcher
-
-# fast build rule for target.
-mod_settlement_watcher/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_settlement_watcher.dir/build.make CMakeFiles/mod_settlement_watcher.dir/build
-.PHONY : mod_settlement_watcher/fast
 
 #=============================================================================
 # Target rules for targets named simplat
@@ -614,32 +588,6 @@ simplat_smoke/fast:
 .PHONY : simplat_smoke/fast
 
 #=============================================================================
-# Target rules for targets named simplat_grid_test
-
-# Build rule for target.
-simplat_grid_test: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 simplat_grid_test
-.PHONY : simplat_grid_test
-
-# fast build rule for target.
-simplat_grid_test/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_grid_test.dir/build.make CMakeFiles/simplat_grid_test.dir/build
-.PHONY : simplat_grid_test/fast
-
-#=============================================================================
-# Target rules for targets named simplat_blocks_test
-
-# Build rule for target.
-simplat_blocks_test: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 simplat_blocks_test
-.PHONY : simplat_blocks_test
-
-# fast build rule for target.
-simplat_blocks_test/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_blocks_test.dir/build.make CMakeFiles/simplat_blocks_test.dir/build
-.PHONY : simplat_blocks_test/fast
-
-#=============================================================================
 # Target rules for targets named simplat_neat_test
 
 # Build rule for target.
@@ -653,19 +601,6 @@ simplat_neat_test/fast:
 .PHONY : simplat_neat_test/fast
 
 #=============================================================================
-# Target rules for targets named simplat_view_test
-
-# Build rule for target.
-simplat_view_test: cmake_check_build_system
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 simplat_view_test
-.PHONY : simplat_view_test
-
-# fast build rule for target.
-simplat_view_test/fast:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_view_test.dir/build.make CMakeFiles/simplat_view_test.dir/build
-.PHONY : simplat_view_test/fast
-
-#=============================================================================
 # Target rules for targets named simplat_bench
 
 # Build rule for target.
@@ -677,54 +612,6 @@ simplat_bench: cmake_check_build_system
 simplat_bench/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_bench.dir/build.make CMakeFiles/simplat_bench.dir/build
 .PHONY : simplat_bench/fast
-
-generated/embedded_font.o: generated/embedded_font.cpp.o
-.PHONY : generated/embedded_font.o
-
-# target to build an object file
-generated/embedded_font.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simcore.dir/build.make CMakeFiles/simcore.dir/generated/embedded_font.cpp.o
-.PHONY : generated/embedded_font.cpp.o
-
-generated/embedded_font.i: generated/embedded_font.cpp.i
-.PHONY : generated/embedded_font.i
-
-# target to preprocess a source file
-generated/embedded_font.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simcore.dir/build.make CMakeFiles/simcore.dir/generated/embedded_font.cpp.i
-.PHONY : generated/embedded_font.cpp.i
-
-generated/embedded_font.s: generated/embedded_font.cpp.s
-.PHONY : generated/embedded_font.s
-
-# target to generate assembly for a file
-generated/embedded_font.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simcore.dir/build.make CMakeFiles/simcore.dir/generated/embedded_font.cpp.s
-.PHONY : generated/embedded_font.cpp.s
-
-mods/bounded_memory/bounded_memory_mod.o: mods/bounded_memory/bounded_memory_mod.cpp.o
-.PHONY : mods/bounded_memory/bounded_memory_mod.o
-
-# target to build an object file
-mods/bounded_memory/bounded_memory_mod.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_bounded_memory.dir/build.make CMakeFiles/mod_bounded_memory.dir/mods/bounded_memory/bounded_memory_mod.cpp.o
-.PHONY : mods/bounded_memory/bounded_memory_mod.cpp.o
-
-mods/bounded_memory/bounded_memory_mod.i: mods/bounded_memory/bounded_memory_mod.cpp.i
-.PHONY : mods/bounded_memory/bounded_memory_mod.i
-
-# target to preprocess a source file
-mods/bounded_memory/bounded_memory_mod.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_bounded_memory.dir/build.make CMakeFiles/mod_bounded_memory.dir/mods/bounded_memory/bounded_memory_mod.cpp.i
-.PHONY : mods/bounded_memory/bounded_memory_mod.cpp.i
-
-mods/bounded_memory/bounded_memory_mod.s: mods/bounded_memory/bounded_memory_mod.cpp.s
-.PHONY : mods/bounded_memory/bounded_memory_mod.s
-
-# target to generate assembly for a file
-mods/bounded_memory/bounded_memory_mod.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_bounded_memory.dir/build.make CMakeFiles/mod_bounded_memory.dir/mods/bounded_memory/bounded_memory_mod.cpp.s
-.PHONY : mods/bounded_memory/bounded_memory_mod.cpp.s
 
 mods/neat_brain/neat_brain.o: mods/neat_brain/neat_brain.cpp.o
 .PHONY : mods/neat_brain/neat_brain.o
@@ -752,30 +639,6 @@ mods/neat_brain/neat_brain.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_neat_brain.dir/build.make CMakeFiles/mod_neat_brain.dir/mods/neat_brain/neat_brain.cpp.s
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_neat_test.dir/build.make CMakeFiles/simplat_neat_test.dir/mods/neat_brain/neat_brain.cpp.s
 .PHONY : mods/neat_brain/neat_brain.cpp.s
-
-mods/settlement_watcher/settlement_watcher.o: mods/settlement_watcher/settlement_watcher.cpp.o
-.PHONY : mods/settlement_watcher/settlement_watcher.o
-
-# target to build an object file
-mods/settlement_watcher/settlement_watcher.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_settlement_watcher.dir/build.make CMakeFiles/mod_settlement_watcher.dir/mods/settlement_watcher/settlement_watcher.cpp.o
-.PHONY : mods/settlement_watcher/settlement_watcher.cpp.o
-
-mods/settlement_watcher/settlement_watcher.i: mods/settlement_watcher/settlement_watcher.cpp.i
-.PHONY : mods/settlement_watcher/settlement_watcher.i
-
-# target to preprocess a source file
-mods/settlement_watcher/settlement_watcher.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_settlement_watcher.dir/build.make CMakeFiles/mod_settlement_watcher.dir/mods/settlement_watcher/settlement_watcher.cpp.i
-.PHONY : mods/settlement_watcher/settlement_watcher.cpp.i
-
-mods/settlement_watcher/settlement_watcher.s: mods/settlement_watcher/settlement_watcher.cpp.s
-.PHONY : mods/settlement_watcher/settlement_watcher.s
-
-# target to generate assembly for a file
-mods/settlement_watcher/settlement_watcher.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/mod_settlement_watcher.dir/build.make CMakeFiles/mod_settlement_watcher.dir/mods/settlement_watcher/settlement_watcher.cpp.s
-.PHONY : mods/settlement_watcher/settlement_watcher.cpp.s
 
 src/engine.o: src/engine.cpp.o
 .PHONY : src/engine.o
@@ -873,30 +736,6 @@ src/render.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/simcore.dir/build.make CMakeFiles/simcore.dir/src/render.cpp.s
 .PHONY : src/render.cpp.s
 
-src/settlement.o: src/settlement.cpp.o
-.PHONY : src/settlement.o
-
-# target to build an object file
-src/settlement.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simcore.dir/build.make CMakeFiles/simcore.dir/src/settlement.cpp.o
-.PHONY : src/settlement.cpp.o
-
-src/settlement.i: src/settlement.cpp.i
-.PHONY : src/settlement.i
-
-# target to preprocess a source file
-src/settlement.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simcore.dir/build.make CMakeFiles/simcore.dir/src/settlement.cpp.i
-.PHONY : src/settlement.cpp.i
-
-src/settlement.s: src/settlement.cpp.s
-.PHONY : src/settlement.s
-
-# target to generate assembly for a file
-src/settlement.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simcore.dir/build.make CMakeFiles/simcore.dir/src/settlement.cpp.s
-.PHONY : src/settlement.cpp.s
-
 src/view.o: src/view.cpp.o
 .PHONY : src/view.o
 
@@ -944,54 +783,6 @@ tests/bench.s: tests/bench.cpp.s
 tests/bench.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_bench.dir/build.make CMakeFiles/simplat_bench.dir/tests/bench.cpp.s
 .PHONY : tests/bench.cpp.s
-
-tests/blocks_test.o: tests/blocks_test.cpp.o
-.PHONY : tests/blocks_test.o
-
-# target to build an object file
-tests/blocks_test.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_blocks_test.dir/build.make CMakeFiles/simplat_blocks_test.dir/tests/blocks_test.cpp.o
-.PHONY : tests/blocks_test.cpp.o
-
-tests/blocks_test.i: tests/blocks_test.cpp.i
-.PHONY : tests/blocks_test.i
-
-# target to preprocess a source file
-tests/blocks_test.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_blocks_test.dir/build.make CMakeFiles/simplat_blocks_test.dir/tests/blocks_test.cpp.i
-.PHONY : tests/blocks_test.cpp.i
-
-tests/blocks_test.s: tests/blocks_test.cpp.s
-.PHONY : tests/blocks_test.s
-
-# target to generate assembly for a file
-tests/blocks_test.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_blocks_test.dir/build.make CMakeFiles/simplat_blocks_test.dir/tests/blocks_test.cpp.s
-.PHONY : tests/blocks_test.cpp.s
-
-tests/grid_test.o: tests/grid_test.cpp.o
-.PHONY : tests/grid_test.o
-
-# target to build an object file
-tests/grid_test.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_grid_test.dir/build.make CMakeFiles/simplat_grid_test.dir/tests/grid_test.cpp.o
-.PHONY : tests/grid_test.cpp.o
-
-tests/grid_test.i: tests/grid_test.cpp.i
-.PHONY : tests/grid_test.i
-
-# target to preprocess a source file
-tests/grid_test.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_grid_test.dir/build.make CMakeFiles/simplat_grid_test.dir/tests/grid_test.cpp.i
-.PHONY : tests/grid_test.cpp.i
-
-tests/grid_test.s: tests/grid_test.cpp.s
-.PHONY : tests/grid_test.s
-
-# target to generate assembly for a file
-tests/grid_test.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_grid_test.dir/build.make CMakeFiles/simplat_grid_test.dir/tests/grid_test.cpp.s
-.PHONY : tests/grid_test.cpp.s
 
 tests/neat_test.o: tests/neat_test.cpp.o
 .PHONY : tests/neat_test.o
@@ -1041,30 +832,6 @@ tests/smoke.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_smoke.dir/build.make CMakeFiles/simplat_smoke.dir/tests/smoke.cpp.s
 .PHONY : tests/smoke.cpp.s
 
-tests/view_test.o: tests/view_test.cpp.o
-.PHONY : tests/view_test.o
-
-# target to build an object file
-tests/view_test.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_view_test.dir/build.make CMakeFiles/simplat_view_test.dir/tests/view_test.cpp.o
-.PHONY : tests/view_test.cpp.o
-
-tests/view_test.i: tests/view_test.cpp.i
-.PHONY : tests/view_test.i
-
-# target to preprocess a source file
-tests/view_test.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_view_test.dir/build.make CMakeFiles/simplat_view_test.dir/tests/view_test.cpp.i
-.PHONY : tests/view_test.cpp.i
-
-tests/view_test.s: tests/view_test.cpp.s
-.PHONY : tests/view_test.s
-
-# target to generate assembly for a file
-tests/view_test.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/simplat_view_test.dir/build.make CMakeFiles/simplat_view_test.dir/tests/view_test.cpp.s
-.PHONY : tests/view_test.cpp.s
-
 # Help Target
 help:
 	@echo "The following are some of the valid targets for this Makefile:"
@@ -1106,29 +873,15 @@ help:
 	@echo "... NightlySubmit"
 	@echo "... NightlyTest"
 	@echo "... NightlyUpdate"
-	@echo "... mod_bounded_memory"
 	@echo "... mod_neat_brain"
-	@echo "... mod_settlement_watcher"
 	@echo "... simcore"
 	@echo "... simplat"
 	@echo "... simplat_bench"
-	@echo "... simplat_blocks_test"
-	@echo "... simplat_grid_test"
 	@echo "... simplat_neat_test"
 	@echo "... simplat_smoke"
-	@echo "... simplat_view_test"
-	@echo "... generated/embedded_font.o"
-	@echo "... generated/embedded_font.i"
-	@echo "... generated/embedded_font.s"
-	@echo "... mods/bounded_memory/bounded_memory_mod.o"
-	@echo "... mods/bounded_memory/bounded_memory_mod.i"
-	@echo "... mods/bounded_memory/bounded_memory_mod.s"
 	@echo "... mods/neat_brain/neat_brain.o"
 	@echo "... mods/neat_brain/neat_brain.i"
 	@echo "... mods/neat_brain/neat_brain.s"
-	@echo "... mods/settlement_watcher/settlement_watcher.o"
-	@echo "... mods/settlement_watcher/settlement_watcher.i"
-	@echo "... mods/settlement_watcher/settlement_watcher.s"
 	@echo "... src/engine.o"
 	@echo "... src/engine.i"
 	@echo "... src/engine.s"
@@ -1141,30 +894,18 @@ help:
 	@echo "... src/render.o"
 	@echo "... src/render.i"
 	@echo "... src/render.s"
-	@echo "... src/settlement.o"
-	@echo "... src/settlement.i"
-	@echo "... src/settlement.s"
 	@echo "... src/view.o"
 	@echo "... src/view.i"
 	@echo "... src/view.s"
 	@echo "... tests/bench.o"
 	@echo "... tests/bench.i"
 	@echo "... tests/bench.s"
-	@echo "... tests/blocks_test.o"
-	@echo "... tests/blocks_test.i"
-	@echo "... tests/blocks_test.s"
-	@echo "... tests/grid_test.o"
-	@echo "... tests/grid_test.i"
-	@echo "... tests/grid_test.s"
 	@echo "... tests/neat_test.o"
 	@echo "... tests/neat_test.i"
 	@echo "... tests/neat_test.s"
 	@echo "... tests/smoke.o"
 	@echo "... tests/smoke.i"
 	@echo "... tests/smoke.s"
-	@echo "... tests/view_test.o"
-	@echo "... tests/view_test.i"
-	@echo "... tests/view_test.s"
 .PHONY : help
 
 

@@ -134,19 +134,19 @@ CMAKE_PROJECT_DESCRIPTION:STATIC=
 CMAKE_PROJECT_HOMEPAGE_URL:STATIC=
 
 //Value Computed by CMake
-CMAKE_PROJECT_NAME:STATIC=simplat_ascii
+CMAKE_PROJECT_NAME:STATIC=simplat
 
 //Value Computed by CMake
 CMAKE_PROJECT_SPDX_LICENSE:STATIC=
 
 //Value Computed by CMake
-CMAKE_PROJECT_VERSION:STATIC=0.1.0
+CMAKE_PROJECT_VERSION:STATIC=1.0.0
 
 //Value Computed by CMake
-CMAKE_PROJECT_VERSION_MAJOR:STATIC=0
+CMAKE_PROJECT_VERSION_MAJOR:STATIC=1
 
 //Value Computed by CMake
-CMAKE_PROJECT_VERSION_MINOR:STATIC=1
+CMAKE_PROJECT_VERSION_MINOR:STATIC=0
 
 //Value Computed by CMake
 CMAKE_PROJECT_VERSION_PATCH:STATIC=0
@@ -255,6 +255,15 @@ SFML_DOC_DIR:PATH=/opt/homebrew/share/doc/SFML
 
 //Name of the computer/site where compile is being run
 SITE:STRING=MacBook-Air-no.local
+
+//Value Computed by CMake
+simplat_BINARY_DIR:STATIC=/Users/noname/projects/simplat/build
+
+//Value Computed by CMake
+simplat_IS_TOP_LEVEL:STATIC=ON
+
+//Value Computed by CMake
+simplat_SOURCE_DIR:STATIC=/Users/noname/projects/simplat
 
 //Value Computed by CMake
 simplat_ascii_BINARY_DIR:STATIC=/Users/noname/projects/simplat/build

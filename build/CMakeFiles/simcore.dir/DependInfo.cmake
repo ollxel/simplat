@@ -8,11 +8,9 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
-  "/Users/noname/projects/simplat/build/generated/embedded_font.cpp" "CMakeFiles/simcore.dir/generated/embedded_font.cpp.o" "gcc" "CMakeFiles/simcore.dir/generated/embedded_font.cpp.o.d"
   "/Users/noname/projects/simplat/src/engine.cpp" "CMakeFiles/simcore.dir/src/engine.cpp.o" "gcc" "CMakeFiles/simcore.dir/src/engine.cpp.o.d"
   "/Users/noname/projects/simplat/src/mod_loader.cpp" "CMakeFiles/simcore.dir/src/mod_loader.cpp.o" "gcc" "CMakeFiles/simcore.dir/src/mod_loader.cpp.o.d"
   "/Users/noname/projects/simplat/src/render.cpp" "CMakeFiles/simcore.dir/src/render.cpp.o" "gcc" "CMakeFiles/simcore.dir/src/render.cpp.o.d"
-  "/Users/noname/projects/simplat/src/settlement.cpp" "CMakeFiles/simcore.dir/src/settlement.cpp.o" "gcc" "CMakeFiles/simcore.dir/src/settlement.cpp.o.d"
   "/Users/noname/projects/simplat/src/view.cpp" "CMakeFiles/simcore.dir/src/view.cpp.o" "gcc" "CMakeFiles/simcore.dir/src/view.cpp.o.d"
   )
 

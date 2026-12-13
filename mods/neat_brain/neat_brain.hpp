@@ -11,13 +11,16 @@
 namespace sim {
 namespace neat {
 
-inline constexpr size_t input_count = 16;
-inline constexpr size_t output_count = 7;
-inline constexpr uint32_t bias_node = 16;
-inline constexpr uint32_t first_output_node = 17;
-inline constexpr uint32_t first_hidden_node = 24;
+inline constexpr size_t input_count = 32;
+inline constexpr size_t output_count = 13;
+inline constexpr size_t behavior_count = 14; // final diagnostic bucket is implicit idle
+inline constexpr uint32_t bias_node = uint32_t(input_count);
+inline constexpr uint32_t first_output_node = bias_node + 1;
+inline constexpr uint32_t first_hidden_node = first_output_node + uint32_t(output_count);
 inline constexpr float compatibility_threshold = 3.0f;
 inline constexpr uint64_t evolution_period = 360;
+inline constexpr size_t max_genome_nodes = 64;
+inline constexpr size_t max_genome_connections = 192;
 
 enum class NodeType : uint8_t { Input = 0, Bias = 1, Output = 2, Hidden = 3 };
 struct Node { uint32_t id{}; NodeType type{NodeType::Hidden}; };
@@ -62,14 +65,16 @@ std::vector<uint32_t> speciate(const std::vector<const Genome*>& genomes,
 // (CLI `--neat`) before the mod was attached, so every default run is inert.
 class NeatBrainMod final : public Mod {
 public:
-    std::string_view name() const noexcept override { return "neat_brain"; }
-    bool supplies_intents() const noexcept override { return enabled_; }
+    std::string_view name() const noexcept override { return "sim.neat_brain"; }
+    bool supplies_intents() const noexcept override { return true; }
     void on_register(ModRegistrar& registrar) override;
     void on_attach(World& world, uint32_t count) override;
     void on_tick(World& world, uint64_t tick) override;
     bool on_agent_tick(World& world, uint32_t agent, const AgentView& view, ActionIntent& intent) override;
     void on_death(World& world, uint32_t agent) override;
     void on_birth(World& world, uint32_t child, uint32_t parent_a, uint32_t parent_b) override;
+    void inspect_agent(const World& world, uint32_t agent, std::ostream& out) const override;
+    void log_summary(std::ostream& out) const override;
     uint64_t state_hash() const noexcept override;
     void save_state(std::ostream& out) const override;
     bool load_state(std::istream& in) override;
@@ -81,19 +86,32 @@ public:
     uint32_t generation() const noexcept { return generation_; }
 
 private:
-    void ensure_genome(uint32_t agent, uint64_t seed);
+    static const char* action_name(uint8_t action) noexcept;
+    static void reserve_genome(Genome& genome);
+    static void copy_genome(const Genome& source,Genome& target);
+    void choose_intent(World& world,uint32_t agent,const AgentView& view,ActionIntent& intent,size_t output);
     void evolve(World& world);
 
     std::vector<Genome> genomes_;
-    std::vector<Event> event_buffer_;
     std::vector<float> scratch_;
-    uint64_t event_cursor_{};
+    std::vector<uint8_t> last_action_;
+    std::vector<int32_t> previous_x_,previous_y_;
+    std::vector<uint16_t> stuck_ticks_;
+    std::vector<uint32_t> species_of_;
+    std::vector<float> fitness_;
+    std::vector<int32_t> decision_energy_;
+    std::vector<uint8_t> decision_valid_;
+    std::vector<uint32_t> offspring_parent_;
+    std::vector<uint64_t> offspring_credit_tick_;
+    std::vector<uint32_t> action_histograms_;
+    std::vector<uint32_t> active_ids_,representative_ids_;
+    std::vector<uint32_t> species_sizes_;
+    std::vector<Genome> offspring_;
+    std::array<uint64_t, behavior_count> action_counts_{};
     uint32_t next_node_{first_hidden_node};
-    uint32_t next_innovation_{512};
+    uint32_t next_innovation_{4096};
     uint32_t species_next_{1};
     uint32_t generation_{1};
-    uint32_t preach_action_{UINT32_MAX};
-    uint32_t rest_action_{UINT32_MAX};
     bool enabled_{};
 };
 

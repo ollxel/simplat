@@ -4,4 +4,4 @@ api_version = 1
 library = "neat_brain"
 load_priority = 300
 dependencies = []
-description = "Deterministic NEAT brain that supplies per-agent action intents (opt-in: --neat)."
+description = "Deterministic NEAT brains for 2D sensing, primitive actions, and inherited evolution (opt-in: --neat)."

@@ -4,7 +4,7 @@
 # compile CXX with /usr/bin/c++
 CXX_DEFINES = -Dmod_neat_brain_EXPORTS
 
-CXX_INCLUDES = -I/Users/noname/projects/simplat/include
+CXX_INCLUDES = -I/Users/noname/projects/simplat/include -I/Users/noname/projects/simplat/mods/neat_brain
 
 CXX_FLAGSarm64 = -O3 -DNDEBUG -std=c++20 -arch arm64 -fPIC -Wall -Wextra -Wpedantic
 

@@ -1,51 +1,19 @@
-# neat_brain — F8 intent mod
+# NEAT brain module
 
-A deterministic NEAT (neuro-evolution of augmenting topologies) brain that drives
-agent decisions through the F8 intent API instead of the engine's utility AI.
+Loaded with `--neat`, this module gives each agent a bounded NEAT genome. Genome topology, scratch state, lineage bookkeeping, action histograms, active IDs, representatives, and offspring buffers reserve capacity during `on_attach` so per-tick decisions and scheduled selection do not allocate.
 
-## Opt-in
+## Sensors and actions
 
-The mod is discovered and loaded like every other native mod, but it is **inert
-by default**: it only supplies intents when the world enabled mod intents before
-attachment.
+The 32 normalized inputs cover energy and HP, local and nearest nutrient, energy gradients, cardinal cell energy/passability, charged battery/generator direction and storage, block density, open exits, ally/rival counts and distances, ally energy difference, gestation, and terrain. Thirteen outputs choose move north/east/south/west, harvest, attack, share, divide, build wall/battery/generator, transfer, or break. If all outputs are below the confidence threshold, the agent idles. Target selection is deterministic; the engine rejects attacks on clanmates.
 
-```
-./build/simplat 7 300 --batch 200 --neat
-```
+## Clans and fitness
 
-Without `--neat` the macro simulation is byte-identical to F7 (same seeds, same
-ASCII, same snapshot except the v8 header token).
+Founder agents receive deterministic clan IDs and offspring inherit their parent's ID. Local perception includes nearby allies and rivals. Adjacent groups of two or more clanmates receive a cooperative metabolism discount, and agents can share surplus energy with adjacent clanmates. Low-energy agents use local sensor targets to harvest/withdraw or move toward energy, and break adjacent barriers when trapped.
 
-## What it does
+Selection uses net agent energy change, survival duration, and credit for offspring that survive. No action-specific rewards encourage building or action spam. Species representatives remain during periodic selection; offspring inherit/cross over genomes and receive weight/topology mutations. Build costs/cooldowns and the energy-derived carrying capacity constrain structure and population growth.
 
-* Inputs (16): energy, clay/brick/stone, food/ore/timber/herbs, tool tier,
-  faith one-hot (grove/river/hearth), devotion, doubt, in-city, travelling.
-* Outputs (7): gather clay, gather stone, fire brick, build, preach, rest, and
-  "no intent" (fall through to the engine AI).
-* Rewards: `StructureCompleted +4`, `BrickFired +2`, `StoneGathered/ClayGathered
-  +1.5`, `Dialogue +1`, `Starvation −4`, `Conflict/Theft −3`, `Death −2`, plus a
-  small low-energy penalty. Rewards are read from `World::events_since`.
-* Evolution every 360 ticks: elites 1, survival 40%, tournament 3, crossover +
-  mutation (weight perturb 0.8/±0.5, add-node 0.03, add-link 0.05, weights in
-  ±4), speciation by compatibility distance ≤ 3.0.
+## Diagnostics and persistence
 
-## Determinism
+`inspect <id>` shows the current action, genome hash/generation/species, fitness, energy, HP, clan, position, and gestation. `neat` reports action counts, species, genome diversity, and the top sample. Mod snapshots and hashes include genomes, fitness, species assignments, action histories, stuck-state tracking, and lineage state. The deterministic `--sweep` evaluates nutrient-regeneration, metabolism, birth-cost, and generator-output combinations across weight seeds.
 
-All randomness is splitmix64 seeded by `(world seed, agent id, generation)`.
-No `std::random_device`, no hash-ordered containers, evolution sorts by
-`(fitness desc, id asc)`. Snapshot `state_hash()` folds the population, so a
-loaded world replays identically.
-
-## Persistence
-
-`save_state`/`load_state` write one `NEAT1` line plus, when enabled, the
-population's genomes (9 significant digits). They are written inside the v8
-`MODS` section of the snapshot; a missing/mismatched mod name fails the load
-with a named error.
-
-## Tests
-
-`tests/neat_test.cpp` (registered as `simplat_neat_test`) covers genome
-determinism, mutation/crossover validity, speciation, forward-pass bounds,
-intent dispatch gates (including the zero-allocation hot path) and snapshot
-round-trip.
+Run the integration checks with `ctest --test-dir build --output-on-failure`. `simplat_neat_test` covers deterministic genome creation, mutation/crossover, finite evaluation, snapshot state, and zero allocations across 361 ticks including scheduled selection.

@@ -96,9 +96,6 @@ simplat_smoke_EXTERNAL_OBJECTS =
 simplat_smoke: CMakeFiles/simplat_smoke.dir/tests/smoke.cpp.o
 simplat_smoke: CMakeFiles/simplat_smoke.dir/build.make
 simplat_smoke: libsimcore.a
-simplat_smoke: /opt/homebrew/lib/libsfml-graphics.3.0.2.dylib
-simplat_smoke: /opt/homebrew/lib/libsfml-window.3.0.2.dylib
-simplat_smoke: /opt/homebrew/lib/libsfml-system.3.0.2.dylib
 simplat_smoke: CMakeFiles/simplat_smoke.dir/link.txt
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/noname/projects/simplat/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable simplat_smoke"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/simplat_smoke.dir/link.txt --verbose=$(VERBOSE)

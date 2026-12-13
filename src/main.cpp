@@ -2,75 +2,98 @@
 #include "sim/render.hpp"
 #include "sim/view.hpp"
 #include "sim/mod_loader.hpp"
-#include <charconv>
 #include <algorithm>
-#include <chrono>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <cstdlib>
+#include <iomanip>
 #include <iostream>
-#include <random>
 #include <sstream>
+#include <string>
 #include <string_view>
-static uint64_t number(const char* s, uint64_t fallback) { uint64_t n{}; auto r=std::from_chars(s,s+std::char_traits<char>::length(s),n); return r.ec==std::errc{}?n:fallback; }
-int main(int argc,char**argv) {
-    sim::World world; uint64_t seed=1; uint32_t agents=1000; uint16_t width=sim::map_width,height=sim::map_height;
-    bool cli=false,batch=false,neat=false; uint64_t batch_ticks=1000; bool have_seed=false,have_agents=false,have_width=false,have_height=false;
-    std::random_device random_source;
-    for(int i=1;i<argc;++i){std::string_view arg(argv[i]);
-        if(arg=="--cli")cli=true; else if(arg=="--neat")neat=true; else if(arg=="--batch"){batch=true;if(i+1<argc&&argv[i+1][0]!='-')batch_ticks=number(argv[++i],1000);}
-        else if(arg=="--size"&&i+1<argc){std::string_view size(argv[++i]);auto x=size.find('x');if(x!=size.npos){const uint64_t w=number(std::string(size.substr(0,x)).c_str(),0),h=number(std::string(size.substr(x+1)).c_str(),0);if(w>UINT16_MAX||h>UINT16_MAX){std::cerr<<"world dimensions must be at most 65535 per axis\n";return 2;}width=uint16_t(w);height=uint16_t(h);have_width=have_height=true;}}
-        else if(!arg.empty()&&arg[0]!='-'){if(!have_seed&&(arg=="rand"||arg=="random")){const uint64_t clock=uint64_t(std::chrono::high_resolution_clock::now().time_since_epoch().count());seed=(uint64_t(random_source())<<32)^random_source()^clock;have_seed=true;}else{const uint64_t n=number(argv[i],UINT64_MAX);if(n!=UINT64_MAX){if(!have_seed){seed=n;have_seed=true;}else if(!have_agents){if(n>UINT32_MAX){std::cerr<<"agent count exceeds uint32 range\n";return 2;}agents=uint32_t(n);have_agents=true;}else if(!have_width){if(n>UINT16_MAX){std::cerr<<"world dimensions must be at most 65535 per axis\n";return 2;}width=uint16_t(n);have_width=true;}else if(!have_height){if(n>UINT16_MAX){std::cerr<<"world dimensions must be at most 65535 per axis\n";return 2;}height=uint16_t(n);have_height=true;}}}}
-    }
-    try{world.initialize(seed,agents,width,height);}catch(const std::exception&e){std::cerr<<"world configuration: "<<e.what()<<'\n';return 2;}
-    // F8: opt-in mod-supplied intents. Without this flag no intent mod drives
-    // agent decisions and the macro simulation is byte-identical to F7.
-    if(neat)world.enable_mod_intents(true);
-    sim::ModLoader mods;
-    // The NEAT brain is an opt-in experiment: keep it out of the default load
-    // order (and default state hash / macro goldens) unless --neat was passed.
-    if(!neat) mods.skip_id("sim.neat_brain");
+#include <vector>
+
+namespace {
+uint64_t number(std::string_view s,uint64_t fallback){uint64_t n{};auto r=std::from_chars(s.data(),s.data()+s.size(),n);return r.ec==std::errc{}&&r.ptr==s.data()+s.size()?n:fallback;}
+double real_number(std::string_view s,double fallback){std::string value(s);char* end=nullptr;const double result=std::strtod(value.c_str(),&end);return end==value.c_str()+value.size()?result:fallback;}
+
+struct SweepCounters final:sim::Mod {
+  uint64_t births{},deaths{},attacks{},kills{},shares{},generators{},batteries{},breaches{},walls{};
+  std::string_view name()const noexcept override{return "simplat.swarm_metrics";}
+  void on_tick(sim::World&,uint64_t)override{}
+  void on_event(sim::World&,const sim::Event& e)override{switch(e.type){case sim::EventType::Birth:++births;break;case sim::EventType::Death:++deaths;break;case sim::EventType::Attack:++attacks;break;case sim::EventType::Kill:++kills;break;case sim::EventType::Share:++shares;break;case sim::EventType::GeneratorCompleted:++generators;break;case sim::EventType::BatteryBuilt:++batteries;break;case sim::EventType::BatteryBreached:++breaches;break;case sim::EventType::WallBuilt:++walls;break;default:break;}}
+  uint64_t state_hash()const noexcept override{return sim::mix64(births^deaths<<8^attacks<<16^kills<<24^shares<<32^generators<<40^batteries<<44^breaches<<48^walls<<52);}
+};
+struct SweepResult {sim::SimulationParameters parameters{};double score{},start{},end{},births{},deaths{},attacks{},kills{},shares{},generators{},batteries{},breaches{},walls{},actions{},species{},fitness{};uint64_t weight_seed{};};
+struct NeatStats {double actions{},species{},fitness{};};
+NeatStats neat_stats(const sim::World& world){std::ostringstream text;world.log_mods(text);std::istringstream input(text.str());std::string token;NeatStats stats;bool actions=false;while(input>>token){if(token=="actions"){actions=true;continue;}const size_t equal=token.find('=');if(equal==std::string::npos)continue;const std::string_view key(token.data(),equal),value(token.data()+equal+1,token.size()-equal-1);if(key=="species")stats.species=double(number(value,0));else if(key=="top"){const size_t colon=value.find(':');if(colon!=value.npos)stats.fitness=real_number(value.substr(colon+1),0);}else if(actions&&key!="diversity"&&number(value,0)>0)stats.actions+=1;}return stats;}
+double swarm_score(double ratio,double births,double deaths,double start,double shares,double attacks,double actions,double generators,double batteries,double breaches){double score=70;if(ratio<0.5)score-=50+(0.5-ratio)*80;else if(ratio<0.75)score-=(0.75-ratio)*100;else if(ratio>2.0)score-=50+(ratio-2.0)*40;else if(ratio>1.25)score-=(ratio-1.25)*80;score+=std::min(12.0,std::min(births,deaths)/std::max(1.0,start)*20);score+=std::min(8.0,shares/std::max(1.0,start)*2);score+=std::min(8.0,(attacks+births*0.1)/std::max(1.0,start));score+=std::clamp(actions,0.0,14.0)/14.0*8;score+=std::min(4.0,generators*0.5+batteries*0.1+breaches*0.2);return std::clamp(score,0.0,100.0);}
+bool run_sweep(uint64_t seed,uint32_t agents,uint16_t width,uint16_t height,uint32_t ticks,uint32_t trials,size_t top){
+  constexpr std::array<uint16_t,4> regen_periods{6,8,10,12};constexpr std::array<uint16_t,2> metabolism_periods{2,3};constexpr std::array<uint16_t,2> birth_costs{600,900};constexpr std::array<uint16_t,2> generator_outputs{1,3};std::vector<SweepResult> results;results.reserve(32);
+  for(uint16_t regen:regen_periods)for(uint16_t metabolism:metabolism_periods)for(uint16_t birth_cost:birth_costs)for(uint16_t output:generator_outputs){SweepResult result;result.parameters.nutrient_regen_period=regen;result.parameters.base_metabolism_period=metabolism;result.parameters.birth_energy_cost=birth_cost;result.parameters.generator_output_per_tick=output;result.weight_seed=seed;
+    for(uint32_t trial=0;trial<trials;++trial){sim::World world;world.parameters=result.parameters;world.weight_seed=seed+trial;try{world.initialize(seed,agents,width,height);}catch(const std::exception& e){std::cerr<<"sweep config: "<<e.what()<<'\n';return false;}SweepCounters counters;world.add_mod(counters);sim::ModLoader mods;
 #ifdef SIMPLAT_MOD_LIB_DIR
-    mods.add_library_path(SIMPLAT_MOD_LIB_DIR);
+      mods.add_library_path(SIMPLAT_MOD_LIB_DIR);
 #endif
-    std::string mod_error;
-    if(!mods.load_directory(SIMPLAT_MOD_DIR,world,mod_error)) std::cerr<<"mod loader: "<<mod_error<<" (continuing without mods)\n";
-    for(const auto& diagnostic:mods.diagnostics())std::cerr<<"mod note: "<<diagnostic<<'\n';
-    if(batch) { world.step(uint32_t(batch_ticks)); sim::render_status(world,std::cout); sim::render_map(world,std::cout); return 0; }
-    if(!cli) { sim::run_view(world); return 0; }
-    std::cout<<"SimPlat ASCII | seed="<<seed<<" agents="<<agents<<" world="<<world.width<<"x"<<world.height<<" | help for commands\n";
-    std::string line;
-    while(std::cout<<"> " && std::getline(std::cin,line)) {
-        if(line=="quit"||line=="q") break;
-        if(line=="help") std::cout<<"step [N] | run [N] | status | map | gui/view | who <location|id> <tick|year:N|range> | log [N] [filter] | story [years] | inspect ID | factions | mods | action ACTION_ID ACTOR_ID TARGET_ID | save PATH | load PATH | quit\nViewer: WASD/arrows pan, mouse drag pan, wheel/+/- zoom, Tab next settlement, Home center, Space pause, N tick, Q quit. Hover details are on the bottom line.\nwho clamps ranges that extend past the current tick and prints a note; `mods` lists discovered/loaded mods plus components, actions, and errors. Start with --neat to let an intent mod (mods/neat_brain) drive agent decisions.\n";
-        else if(line=="step" || line.rfind("step ",0)==0) { uint32_t n=line.size()>5?uint32_t(number(line.c_str()+5,1)):1; world.step(n); sim::render_status(world,std::cout); }
-        else if(line=="run"||line.rfind("run ",0)==0) { world.step(uint32_t(line.size()>4?number(line.c_str()+4,100):100)); sim::render_status(world,std::cout); }
-        else if(line=="status") sim::render_status(world,std::cout);
-        else if(line=="map") sim::render_map(world,std::cout);
-        else if(line=="gui"||line=="view"){sim::run_view(world);std::cout<<"Returned to CLI at tick "<<world.tick<<"\n";}
-        else if(line.rfind("who ",0)==0||line.rfind("presence ",0)==0){const size_t prefix=line[0]=='w'?4:9;std::string args=line.substr(prefix);const size_t split=args.find_last_of(" \t");if(split==std::string::npos){std::cout<<"error: usage: who <location name or id> <tick|year:N|start-end>\n";}else{std::string place=args.substr(0,split),clock=args.substr(split+1);while(!place.empty()&&place.back()==' ')place.pop_back();sim::Id location=sim::invalid_id;const uint64_t numeric=number(place.c_str(),UINT64_MAX);if(numeric!=UINT64_MAX&&numeric<world.locations.size())location=sim::Id(numeric);else for(sim::Id i=0;i<world.locations.size();++i)if(sim::location_name(world.seed,i)==place){location=i;break;}
-            auto parse_u64=[](std::string_view text,uint64_t& value){if(text.empty())return false;auto r=std::from_chars(text.data(),text.data()+text.size(),value);return r.ec==std::errc{}&&r.ptr==text.data()+text.size();};
-            uint64_t first=0,last=0;bool valid=true;
-            if(clock.rfind("year:",0)==0){std::string_view years(clock.data()+5,clock.size()-5);const size_t dash=years.find('-');uint64_t y0=0,y1=0;if(dash==std::string_view::npos){valid=parse_u64(years,y0);y1=y0;}else{valid=parse_u64(years.substr(0,dash),y0)&&parse_u64(years.substr(dash+1),y1);}valid=valid&&y0>0&&y1>=y0;first=(y0-1)*360;last=y1*360-1;}
-            else{const size_t dash=clock.find('-');if(dash==std::string::npos)valid=parse_u64(clock,first),last=first;else valid=parse_u64(std::string_view(clock).substr(0,dash),first)&&parse_u64(std::string_view(clock).substr(dash+1),last);}
-            if(location==sim::invalid_id)std::cout<<"error: unknown location\n";else if(!valid)std::cout<<"error: invalid time; use tick, A-B, or year:N / year:N-M\n";else world.query_presence(location,first,last,std::cout);}
-        }
-        else if(line=="factions") sim::render_factions(world,std::cout);
-        else if(line=="mods") {
-            std::cout<<"MODS  loaded="<<mods.load_order().size()<<"  discovered="<<mods.mods().size()<<"\n";
-            for(const auto& info:mods.mods()) {
-                if(info.loaded)std::cout<<"  loaded   "<<info.id<<" v"<<info.version<<" api="<<info.api_version<<(info.library.empty()?"":" library="+info.library)<<'\n';
-                else if(!info.error.empty())std::cout<<"  error    "<<(info.id.empty()?info.source:info.id)<<": "<<info.error<<'\n';
-            }
-            for(const auto& id:world.registered_components())std::cout<<"  component "<<id<<'\n';
-            for(size_t i=0;i<world.registered_actions().size();++i)std::cout<<"  action    "<<i<<" "<<world.registered_actions()[i]<<'\n';
-            if(mods.load_order().empty())std::cout<<"  no mods loaded\n";
-            for(const auto& diagnostic:mods.diagnostics())std::cout<<"  note     "<<diagnostic<<'\n';
-            for(const auto& error:world.mod_errors())std::cout<<"  runtime  "<<error<<'\n';
-        }
-        else if(line.rfind("action ",0)==0) { std::istringstream args(line.substr(7)); sim::Id action,actor,target; if(!(args>>action>>actor>>target))std::cout<<"error: usage: action ACTION_ID ACTOR_ID TARGET_ID\n"; else if(world.execute_action(action,actor,target))std::cout<<"action executed\n"; else std::cout<<"error: action failed or ID is invalid\n"; }
-        else if(line=="log"||line.rfind("log ",0)==0) { std::istringstream args(line.size()>3?line.substr(3):""); size_t limit=20; std::string filter; args>>limit>>filter; sim::render_chronicle(world,std::cout,limit,filter); }
-        else if(line=="story"||line.rfind("story ",0)==0) sim::render_story(world,std::cout,line.size()>5?size_t(number(line.c_str()+6,20)):20);
-        else if(line.rfind("inspect ",0)==0) sim::inspect_agent(world,sim::Id(number(line.c_str()+8,sim::invalid_id)),std::cout);
-        else if(line.rfind("save ",0)==0) { std::string e; if(world.save(line.substr(5),e))std::cout<<"saved\n";else std::cout<<"error: "<<e<<'\n'; }
-        else if(line.rfind("load ",0)==0) { std::string e; if(world.load(line.substr(5),e))std::cout<<"loaded\n";else std::cout<<"error: "<<e<<'\n'; }
-        else if(!line.empty()) std::cout<<"error: unknown command; type help\n";
-    }
+#ifdef SIMPLAT_MOD_DIR
+      std::string error;if(!mods.load_directory(SIMPLAT_MOD_DIR,world,error)){std::cerr<<"sweep mod loader: "<<error<<'\n';return false;}
+#endif
+      const double start=double(agents);world.step(ticks);const double end=double(world.living_count());const NeatStats neat=neat_stats(world);const double ratio=end/std::max(1.0,start);result.score+=swarm_score(ratio,counters.births,counters.deaths,start,counters.shares,counters.attacks+counters.kills,neat.actions,counters.generators,counters.batteries,counters.breaches);result.start+=start;result.end+=end;result.births+=counters.births;result.deaths+=counters.deaths;result.attacks+=counters.attacks;result.kills+=counters.kills;result.shares+=counters.shares;result.generators+=counters.generators;result.batteries+=counters.batteries;result.breaches+=counters.breaches;result.walls+=counters.walls;result.actions+=neat.actions;result.species+=neat.species;result.fitness+=neat.fitness;}
+    const double n=double(trials);result.score/=n;result.start/=n;result.end/=n;result.births/=n;result.deaths/=n;result.attacks/=n;result.kills/=n;result.shares/=n;result.generators/=n;result.batteries/=n;result.breaches/=n;result.walls/=n;result.actions/=n;result.species/=n;result.fitness/=n;results.push_back(result);}
+  std::sort(results.begin(),results.end(),[](const SweepResult& a,const SweepResult& b){if(a.score!=b.score)return a.score>b.score;return a.end>b.end;});
+  std::cout<<"Deterministic swarm ecology sweep ticks="<<ticks<<" trials="<<trials<<" agents="<<agents<<" world="<<width<<'x'<<height<<" seed="<<seed<<"\nrank score population births deaths attacks kills shares generators batteries breaches walls actions species top_fitness regen_period metabolism_period birth_cost generator_output\n"<<std::fixed<<std::setprecision(2);
+  for(size_t i=0;i<std::min(top,results.size());++i){const auto& r=results[i];std::cout<<i+1<<' '<<r.score<<' '<<r.start<<"->"<<r.end<<' '<<r.births<<' '<<r.deaths<<' '<<r.attacks<<' '<<r.kills<<' '<<r.shares<<' '<<r.generators<<' '<<r.batteries<<' '<<r.breaches<<' '<<r.walls<<' '<<r.actions<<"/14 "<<r.species<<' '<<r.fitness<<' '<<r.parameters.nutrient_regen_period<<' '<<r.parameters.base_metabolism_period<<' '<<r.parameters.birth_energy_cost<<' '<<r.parameters.generator_output_per_tick<<"\n  replay: ./build/simplat --seed "<<seed<<" --weight-seed "<<r.weight_seed<<" --agents "<<agents<<" --size "<<width<<'x'<<height<<" --neat --batch "<<ticks<<" --nutrient-regen-period "<<r.parameters.nutrient_regen_period<<" --metabolism-period "<<r.parameters.base_metabolism_period<<" --birth-cost "<<r.parameters.birth_energy_cost<<" --generator-output "<<r.parameters.generator_output_per_tick<<'\n';}
+  return true;
+}
+}
+
+int main(int argc,char** argv){
+  uint64_t seed=1,weight_seed=UINT64_MAX;uint32_t agents=1000,ticks=0,trials=2;uint16_t w=sim::map_width,h=sim::map_height;size_t top=8;
+  bool batch=false,gui=false,neat=false,story=false,sweep=false,agents_set=false,size_set=false,weight_seed_set=false;size_t story_years=10;sim::SimulationParameters parameters{};
+  for(int i=1;i<argc;++i){std::string_view a(argv[i]);
+    if(a=="--gui"||a=="--view"||a=="--tui")gui=true;else if(a=="--neat")neat=true;else if(a=="--sweep"||a=="--autotune")sweep=true;
+    else if(a=="--story"){story=true;if(i+1<argc&&argv[i+1][0]!='-')story_years=size_t(number(argv[++i],10));}
+    else if(a=="--batch"){batch=true;if(i+1<argc&&argv[i+1][0]!='-')ticks=uint32_t(number(argv[++i],1000));}
+    else if(a=="--ticks"&&i+1<argc)ticks=uint32_t(number(argv[++i],ticks));else if(a=="--trials"&&i+1<argc)trials=uint32_t(number(argv[++i],trials));else if(a=="--top"&&i+1<argc)top=size_t(number(argv[++i],top));
+    else if((a=="--nutrient-regen-period"||a=="--natural-regen")&&i+1<argc)parameters.nutrient_regen_period=uint16_t(std::clamp<uint64_t>(number(argv[++i],parameters.nutrient_regen_period),1,UINT16_MAX));
+    else if(a=="--metabolism-period"&&i+1<argc)parameters.base_metabolism_period=uint16_t(std::clamp<uint64_t>(number(argv[++i],parameters.base_metabolism_period),1,UINT16_MAX));
+    else if(a=="--birth-cost"&&i+1<argc)parameters.birth_energy_cost=uint16_t(std::clamp<uint64_t>(number(argv[++i],parameters.birth_energy_cost),1,UINT16_MAX));
+    else if(a=="--wall-build-cost"&&i+1<argc)parameters.wall_build_cost=uint16_t(std::clamp<uint64_t>(number(argv[++i],parameters.wall_build_cost),1,UINT16_MAX));
+    else if(a=="--battery-build-cost"&&i+1<argc)parameters.battery_build_cost=uint16_t(std::clamp<uint64_t>(number(argv[++i],parameters.battery_build_cost),1,UINT16_MAX));
+    else if(a=="--generator-build-cost"&&i+1<argc)parameters.generator_build_cost=uint16_t(std::clamp<uint64_t>(number(argv[++i],parameters.generator_build_cost),1,UINT16_MAX));
+    else if(a=="--generator-output"&&i+1<argc)parameters.generator_output_per_tick=uint16_t(std::clamp<uint64_t>(number(argv[++i],parameters.generator_output_per_tick),0,UINT16_MAX));
+    else if(a=="--generator-contribution"&&i+1<argc)parameters.generator_contribution=uint16_t(std::clamp<uint64_t>(number(argv[++i],parameters.generator_contribution),1,UINT16_MAX));
+    else if(a=="--build-cooldown"&&i+1<argc)parameters.build_cooldown_ticks=uint16_t(std::clamp<uint64_t>(number(argv[++i],parameters.build_cooldown_ticks),1,UINT16_MAX));
+    else if(a=="--birth-cooldown"&&i+1<argc)parameters.birth_cooldown_ticks=uint16_t(std::clamp<uint64_t>(number(argv[++i],parameters.birth_cooldown_ticks),1,UINT16_MAX));
+    else if(a=="--transfer-rate"&&i+1<argc)parameters.transfer_rate=uint16_t(std::clamp<uint64_t>(number(argv[++i],parameters.transfer_rate),1,UINT16_MAX));
+    else if(a=="--size"&&i+1<argc){size_set=true;std::string_view v(argv[++i]);size_t x=v.find('x');if(x!=v.npos){w=uint16_t(number(v.substr(0,x),w));h=uint16_t(number(v.substr(x+1),h));}}
+    else if(a=="--agents"&&i+1<argc){agents_set=true;agents=uint32_t(number(argv[++i],agents));}else if(a=="--seed"&&i+1<argc)seed=number(argv[++i],seed);else if(a=="--weight-seed"&&i+1<argc){weight_seed_set=true;weight_seed=number(argv[++i],0);}else if(a.size()&&a[0]!='-')seed=number(a,seed);
+  }
+  if(sweep){if(!agents_set)agents=64;if(!size_set){w=64;h=64;}ticks=ticks?ticks:4000;trials=std::max(1u,trials);top=std::clamp<size_t>(top,1,32);return run_sweep(seed,agents,w,h,ticks,trials,top)?0:2;}
+  sim::World world;world.parameters=parameters;if(weight_seed_set)world.weight_seed=weight_seed;try{world.initialize(seed,agents,w,h);}catch(const std::exception& e){std::cerr<<"configuration error: "<<e.what()<<'\n';return 2;}
+  sim::ModLoader mods;if(!neat)mods.skip_id("sim.neat_brain");std::string mod_error;
+#ifdef SIMPLAT_MOD_LIB_DIR
+  mods.add_library_path(SIMPLAT_MOD_LIB_DIR);
+#endif
+#ifdef SIMPLAT_MOD_DIR
+  if(!mods.load_directory(SIMPLAT_MOD_DIR,world,mod_error))std::cerr<<"mod loader: "<<mod_error<<'\n';
+#endif
+  for(const auto& diagnostic:mods.diagnostics())std::cerr<<"mod note: "<<diagnostic<<'\n';
+  if(batch){if(!ticks)ticks=1000;world.step(ticks);sim::render_status(world,std::cout);if(story)sim::render_story(world,std::cout,story_years);if(neat)world.log_mods(std::cout);return 0;}if(gui){sim::run_view(world);return 0;}
+  std::cout<<"simplat swarm seed="<<seed<<" agents="<<agents<<" world="<<w<<'x'<<h<<" commands: help, step/run, inspect, story, neat, tui/gui, quit\n";
+  std::string line;while(std::cout<<"> "&&std::getline(std::cin,line)){
+    if(line=="quit"||line=="q")break;
+    if(line=="help")std::cout<<"step [N] | run [N] | status | map | log [N] | story [N] | inspect ID | neat | tui/gui | save PATH | load PATH | quit\n";
+    else if(line=="status")sim::render_status(world,std::cout);else if(line=="map")sim::render_map(world,std::cout);
+    else if(line.rfind("step",0)==0||line.rfind("run",0)==0){size_t p=line.find(' ');const uint32_t n=uint32_t(p==line.npos?1:number(std::string_view(line).substr(p+1),1));world.step(n);sim::render_status(world,std::cout);}
+    else if(line=="log"||line.rfind("log ",0)==0){size_t p=line.find(' ');const size_t n=p==line.npos?20:size_t(number(std::string_view(line).substr(p+1),20));sim::render_chronicle(world,std::cout,n);}
+    else if(line=="story"||line.rfind("story ",0)==0){size_t p=line.find(' ');sim::render_story(world,std::cout,p==line.npos?10:size_t(number(std::string_view(line).substr(p+1),10)));}
+    else if(line=="inspect"||line.rfind("inspect ",0)==0){std::istringstream input(line);std::string command,id_text,extra;uint64_t id{};if((input>>command>>id_text)&&!(input>>extra)){const auto parsed=std::from_chars(id_text.data(),id_text.data()+id_text.size(),id);if(parsed.ec!=std::errc{}||parsed.ptr!=id_text.data()+id_text.size())std::cout<<"usage: inspect ID\n";else if(id>=world.agent_capacity())sim::inspect_agent(world,sim::invalid_id,std::cout);else sim::inspect_agent(world,sim::Id(id),std::cout);}else std::cout<<"usage: inspect ID\n";}
+    else if(line=="neat")world.log_mods(std::cout);
+    else if(line=="gui"||line=="tui"||line=="view"){sim::run_view(world);std::cout<<"Returned to CLI at tick "<<world.tick<<'\n';}
+    else if(line.rfind("save ",0)==0){std::string error;if(world.save(std::string(line.substr(5)),error))std::cout<<"saved\n";else std::cout<<"error: "<<error<<'\n';}
+    else if(line.rfind("load ",0)==0){std::string error;if(world.load(std::string(line.substr(5)),error))std::cout<<"loaded\n";else std::cout<<"error: "<<error<<'\n';}
+    else if(!line.empty())std::cout<<"unknown command; type help\n";
+  }
 }

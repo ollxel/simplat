@@ -96,9 +96,6 @@ simplat_EXTERNAL_OBJECTS =
 simplat: CMakeFiles/simplat.dir/src/main.cpp.o
 simplat: CMakeFiles/simplat.dir/build.make
 simplat: libsimcore.a
-simplat: /opt/homebrew/lib/libsfml-graphics.3.0.2.dylib
-simplat: /opt/homebrew/lib/libsfml-window.3.0.2.dylib
-simplat: /opt/homebrew/lib/libsfml-system.3.0.2.dylib
 simplat: CMakeFiles/simplat.dir/link.txt
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/noname/projects/simplat/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable simplat"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/simplat.dir/link.txt --verbose=$(VERBOSE)

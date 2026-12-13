@@ -1,0 +1,2 @@
+# Empty dependencies file for simplat_view_test.
+# This may be replaced when dependencies are built.

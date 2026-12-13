@@ -4,7 +4,7 @@
 # compile CXX with /usr/bin/c++
 CXX_DEFINES = 
 
-CXX_INCLUDES = -I/Users/noname/projects/simplat/include -isystem /opt/homebrew/include
+CXX_INCLUDES = -I/Users/noname/projects/simplat/include
 
 CXX_FLAGSarm64 = -O3 -DNDEBUG -std=c++20 -arch arm64
 

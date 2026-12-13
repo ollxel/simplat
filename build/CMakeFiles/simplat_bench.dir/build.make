@@ -96,9 +96,6 @@ simplat_bench_EXTERNAL_OBJECTS =
 simplat_bench: CMakeFiles/simplat_bench.dir/tests/bench.cpp.o
 simplat_bench: CMakeFiles/simplat_bench.dir/build.make
 simplat_bench: libsimcore.a
-simplat_bench: /opt/homebrew/lib/libsfml-graphics.3.0.2.dylib
-simplat_bench: /opt/homebrew/lib/libsfml-window.3.0.2.dylib
-simplat_bench: /opt/homebrew/lib/libsfml-system.3.0.2.dylib
 simplat_bench: CMakeFiles/simplat_bench.dir/link.txt
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/noname/projects/simplat/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable simplat_bench"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/simplat_bench.dir/link.txt --verbose=$(VERBOSE)

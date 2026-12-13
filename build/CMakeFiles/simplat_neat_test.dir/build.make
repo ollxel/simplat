@@ -112,9 +112,6 @@ simplat_neat_test: CMakeFiles/simplat_neat_test.dir/tests/neat_test.cpp.o
 simplat_neat_test: CMakeFiles/simplat_neat_test.dir/mods/neat_brain/neat_brain.cpp.o
 simplat_neat_test: CMakeFiles/simplat_neat_test.dir/build.make
 simplat_neat_test: libsimcore.a
-simplat_neat_test: /opt/homebrew/lib/libsfml-graphics.3.0.2.dylib
-simplat_neat_test: /opt/homebrew/lib/libsfml-window.3.0.2.dylib
-simplat_neat_test: /opt/homebrew/lib/libsfml-system.3.0.2.dylib
 simplat_neat_test: CMakeFiles/simplat_neat_test.dir/link.txt
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/Users/noname/projects/simplat/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking CXX executable simplat_neat_test"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/simplat_neat_test.dir/link.txt --verbose=$(VERBOSE)
