@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <functional>
 #include <iosfwd>
+#include <ostream>
 #include <string_view>
 namespace sim {
 class World;
@@ -55,6 +56,9 @@ public:
   virtual void on_action_result(World&,uint32_t,uint32_t,bool) {}
   virtual uint64_t state_hash() const noexcept { return 0; }
   virtual void log_summary(std::ostream&) const {}
+  // Optional JSON fragment for observation clients; called outside tick().
+  virtual void write_web_snapshot(const World&, std::ostream& out) const { out << "{}"; }
+  virtual void write_web_agent_json(const World&,uint32_t,std::ostream& out) const { out << "{}"; }
   virtual void save_state(std::ostream&) const {}
   virtual bool load_state(std::istream&) { return true; }
 };

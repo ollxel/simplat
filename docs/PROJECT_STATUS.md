@@ -43,3 +43,15 @@ executable and is not registered as a CTest test.
 - Keep generated Patroll dialogue batches under `data/patroll/generated/`;
   these are local outputs and are intentionally excluded from Git.
 - Preserve the font's license notice if the vendored font asset is reused.
+
+
+## Observation modes and recent simulation behavior
+
+The executable supports the interactive CLI (`--cli`, also the default), terminal viewport (`--tui` / `--gui`), batch runs (`--batch N`), and the local React/Vite browser observatory (`--web [PORT]`). CMake builds the React production assets with npm and the same C++ process serves them from loopback. `GET /api/frame` is a compact binary world stream; selected-agent detail and NEAT parentage are queried on demand through `/api/inspect`. The C++ engine remains the only simulation source of truth.
+
+NEAT movement avoids immediate backtracking and uses deterministic nutrient-aware exploration when repeated idling or critically low energy would otherwise stall an agent. The module also performs a rare, seed/tick-keyed 1-in-8,192 cosmic-neutrino trial that can perturb one connection weight by at most 0.02. The event is included in chronicle snapshots and the state hash. Existing per-tick allocation tests now include the cosmic perturbation path.
+
+
+The Web client keeps the Canvas field in the foreground and exposes selected-agent genome/lineage detail only in a contextual side inspector. Frame polling is decoupled from React text-state updates, and tile sprites are cached. It mirrors TUI shortcuts for pause, step, speed, pan, selection, zoom, and the `:` command bar.
+
+Battery and generator construction now has map-area quotas and Manhattan spacing. A 2,400-tick regression verifies the bounded number of structures in a 64×64 NEAT run.

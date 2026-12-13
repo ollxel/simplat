@@ -75,6 +75,8 @@ public:
     void on_birth(World& world, uint32_t child, uint32_t parent_a, uint32_t parent_b) override;
     void inspect_agent(const World& world, uint32_t agent, std::ostream& out) const override;
     void log_summary(std::ostream& out) const override;
+    void write_web_snapshot(const World& world, std::ostream& out) const override;
+    void write_web_agent_json(const World& world,uint32_t agent,std::ostream& out) const override;
     uint64_t state_hash() const noexcept override;
     void save_state(std::ostream& out) const override;
     bool load_state(std::istream& in) override;
@@ -91,6 +93,7 @@ private:
     static void copy_genome(const Genome& source,Genome& target);
     void choose_intent(World& world,uint32_t agent,const AgentView& view,ActionIntent& intent,size_t output);
     void evolve(World& world);
+    void maybe_cosmic_neutrino(World& world) noexcept;
 
     std::vector<Genome> genomes_;
     std::vector<float> scratch_;

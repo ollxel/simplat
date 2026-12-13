@@ -294,6 +294,8 @@ void NeatBrainMod::on_attach(World& world,uint32_t) {
     active_ids_.reserve(capacity);representative_ids_.reserve(capacity);species_sizes_.assign(capacity,0);
     scratch_.resize(max_genome_nodes+1,0.f);action_counts_.fill(0);
     for(size_t id=0;id<capacity;++id){reserve_genome(genomes_[id]);reserve_genome(offspring_[id]);Rng rng=make_rng(rng_seed_for(world.weight_seed,uint32_t(id),1));Genome initial=make_genome(rng);copy_genome(initial,genomes_[id]);}
+    active_ids_.clear();
+    for(Id id=0;id<world.alive.size();++id)if(world.alive[id])active_ids_.push_back(id);
     generation_=1;species_next_=1;next_node_=first_hidden_node;next_innovation_=4096;
 }
 
@@ -301,6 +303,7 @@ bool NeatBrainMod::on_agent_tick(World& world,uint32_t agent,const AgentView& vi
     if(!enabled_||agent>=genomes_.size())return false;
     decision_energy_[agent]=view.energy;decision_valid_[agent]=1;
     const int prior_x=previous_x_[agent],prior_y=previous_y_[agent];
+    const bool just_moved=prior_x>=0&&(prior_x!=view.x||prior_y!=view.y);
     if(prior_x==view.x&&prior_y==view.y){if(stuck_ticks_[agent]<UINT16_MAX)++stuck_ticks_[agent];}else stuck_ticks_[agent]=0;
     previous_x_[agent]=view.x;previous_y_[agent]=view.y;
     float in[input_count]{};auto unit=[](float x){return std::clamp(x,0.f,1.f);};
@@ -322,9 +325,9 @@ bool NeatBrainMod::on_agent_tick(World& world,uint32_t agent,const AgentView& vi
     in[30]=unit(float(view.nearby_blocks)/8.f);in[31]=float(view.open_exits)/4.f;
     float out[output_count]{};evaluate(genomes_[agent],in,input_count,out,scratch_);
     static constexpr int8_t adx[4]={0,1,0,-1},ady[4]={-1,0,1,0};
-    auto build_site=[&](BlockType type){for(size_t d=0;d<4;++d){const int x=view.x+adx[d],y=view.y+ady[d];if(!world.inside(x,y))continue;const uint32_t ci=uint32_t(y)*world.width+uint32_t(x);const Cell& c=world.cell(x,y);if(c.terrain==Terrain::Water||c.obstacle_hp||world.cell_occupied(ci))continue;if(type==BlockType::Generator&&c.block==BlockType::Generator&&!c.generator_active)return true;if(c.block==BlockType::Empty)return true;}return false;};
+    auto build_site=[&](BlockType type){for(size_t d=0;d<4;++d){const int x=view.x+adx[d],y=view.y+ady[d];if(!world.inside(x,y))continue;const uint32_t ci=uint32_t(y)*world.width+uint32_t(x);const Cell& c=world.cell(x,y);if(c.terrain==Terrain::Water||c.obstacle_hp||world.cell_occupied(ci))continue;if(type==BlockType::Generator&&c.block==BlockType::Generator&&!c.generator_active)return world.can_build_structure(type,ci);if(c.block==BlockType::Empty&&world.can_build_structure(type,ci))return true;}return false;};
     bool available[output_count]{};
-    for(size_t d=0;d<4;++d){const int x=view.x+adx[d],y=view.y+ady[d];if(world.inside(x,y)){const Cell& c=world.cell(x,y);available[d]=c.terrain!=Terrain::Water&&!c.obstacle_hp&&c.block!=BlockType::Wall&&!world.cell_occupied(uint32_t(y)*world.width+uint32_t(x));}}
+    for(size_t d=0;d<4;++d){const int x=view.x+adx[d],y=view.y+ady[d];if(world.inside(x,y)){const Cell& c=world.cell(x,y);available[d]=c.terrain!=Terrain::Water&&!c.obstacle_hp&&c.block!=BlockType::Wall&&!world.cell_occupied(uint32_t(y)*world.width+uint32_t(x))&&!(just_moved&&x==prior_x&&y==prior_y);}}
     available[4]=view.nearest_energy_cell!=invalid_id;
     available[5]=view.nearest_enemy!=invalid_id&&view.nearest_enemy_distance<=1;
     available[6]=view.nearest_ally!=invalid_id&&view.nearest_ally_distance<=1&&view.energy>std::max(300,view.max_energy/2)+1;
@@ -348,7 +351,7 @@ bool NeatBrainMod::on_agent_tick(World& world,uint32_t agent,const AgentView& vi
             else if(kind!=Source::Nutrient&&source_distance<=1){intent={uint32_t(Action::Transfer),source,-1};behavior=11;}
             else{
                 static constexpr int8_t sx[4]={0,1,0,-1},sy[4]={-1,0,1,0};int chosen=-1,best_distance=source_distance;
-                const int start=int((agent+world.tick)%4);for(int k=0;k<4;++k){const int d=(start+k)%4,x=view.x+sx[d],y=view.y+sy[d];if(!world.inside(x,y))continue;const Cell& c=world.cell(x,y);const uint32_t ci=uint32_t(y)*world.width+uint32_t(x);if(c.terrain==Terrain::Water||c.obstacle_hp||c.block==BlockType::Wall||world.cell_occupied(ci)||(stuck_ticks_[agent]>1&&x==prior_x&&y==prior_y))continue;const int distance=std::abs(int(source%world.width)-x)+std::abs(int(source/world.width)-y);if(distance<best_distance){best_distance=distance;chosen=d;}}
+                const int start=int((agent+world.tick)%4);for(int k=0;k<4;++k){const int d=(start+k)%4,x=view.x+sx[d],y=view.y+sy[d];if(!world.inside(x,y))continue;const Cell& c=world.cell(x,y);const uint32_t ci=uint32_t(y)*world.width+uint32_t(x);if(c.terrain==Terrain::Water||c.obstacle_hp||c.block==BlockType::Wall||world.cell_occupied(ci)||(just_moved&&x==prior_x&&y==prior_y))continue;const int distance=std::abs(int(source%world.width)-x)+std::abs(int(source/world.width)-y);if(distance<best_distance){best_distance=distance;chosen=d;}}
                 if(chosen>=0){const uint32_t packed=uint8_t(sx[chosen])|(uint32_t(uint8_t(sy[chosen]))<<8);intent={uint32_t(Action::Move),invalid_id,int32_t(packed)};behavior=size_t(chosen);}
             }
         }
@@ -356,6 +359,18 @@ bool NeatBrainMod::on_agent_tick(World& world,uint32_t agent,const AgentView& vi
             uint32_t obstacle=invalid_id;static constexpr int8_t sx[4]={0,1,0,-1},sy[4]={-1,0,1,0};for(int d=0;d<4;++d){const int x=view.x+sx[d],y=view.y+sy[d];if(!world.inside(x,y))continue;const uint32_t ci=uint32_t(y)*world.width+uint32_t(x);const Cell& c=world.cell(x,y);if(c.block==BlockType::Wall||c.obstacle_hp){obstacle=ci;break;}}
             if(obstacle!=invalid_id){intent={uint32_t(Action::Break),obstacle,0};behavior=12;}
         }
+    }
+    // Escape low-energy and unproductive idle loops with deterministic
+    // nutrient-aware exploration. Tie order rotates with agent/tick.
+    if(behavior==(idle?behavior_count-1:best)&&(stuck_ticks_[agent]>=2||view.energy<view.max_energy/6)){
+        int chosen=-1,best_score=INT_MIN;const int start=int((agent+world.tick)%4);
+        for(int k=0;k<4;++k){const int d=(start+k)%4,x=view.x+adx[d],y=view.y+ady[d];if(!world.inside(x,y))continue;
+            const uint32_t ci=uint32_t(y)*world.width+uint32_t(x);const Cell& c=world.cell(x,y);
+            if(c.terrain==Terrain::Water||c.obstacle_hp||c.block==BlockType::Wall||world.cell_occupied(ci)||(just_moved&&x==prior_x&&y==prior_y))continue;
+            const int score=int(std::min<uint32_t>(c.energy,4000u)/4)+int(c.fertility)*180+(c.terrain==Terrain::Bush?20:0);
+            if(score>best_score){best_score=score;chosen=d;}
+        }
+        if(chosen>=0){const uint32_t packed=uint8_t(adx[chosen])|(uint32_t(uint8_t(ady[chosen]))<<8);intent={uint32_t(Action::Move),invalid_id,int32_t(packed)};behavior=size_t(chosen);}
     }
     if(behavior==(idle?behavior_count-1:best)){if(idle)intent={uint32_t(Action::None),invalid_id,0};else choose_intent(world,agent,view,intent,best);}
     last_action_[agent]=uint8_t(behavior);++action_counts_[behavior];++action_histograms_[size_t(agent)*behavior_count+behavior];return true;
@@ -379,6 +394,25 @@ void NeatBrainMod::on_tick(World& world,uint64_t) {
         if(world.alive[id]){active_ids_.push_back(id);fitness_[id]+=0.001f;}genomes_[id].fitness=fitness_[id];
     }
     if(world.tick>0&&world.tick%evolution_period==0)evolve(world);
+    maybe_cosmic_neutrino(world);
+}
+
+void NeatBrainMod::maybe_cosmic_neutrino(World& world) noexcept {
+    if(active_ids_.empty())return;
+    // One world-level trial per tick: one subtle mutation about every 8,192 ticks.
+    const uint64_t cosmic_seed=mix64(world.seed^0x4e4555545f736565ULL)^mix64(world.weight_seed+0x9e3779b97f4a7c15ULL);
+    Rng rng=make_rng(rng_seed_for(cosmic_seed,uint32_t(world.tick),0x4e455554u));
+    if(rng.below(8192u)!=0)return;
+    const uint32_t id=active_ids_[rng.below(uint32_t(active_ids_.size()))];
+    Genome& genome=genomes_[id];uint32_t enabled=0;
+    for(const Connection& connection:genome.connections)enabled+=connection.enabled?1u:0u;
+    if(!enabled)return;
+    uint32_t selected=rng.below(enabled);Connection* target=nullptr;
+    for(Connection& connection:genome.connections)if(connection.enabled&&selected--==0){target=&connection;break;}
+    if(!target)return;
+    const float delta=rng.signed_unit()*0.02f;target->weight=std::clamp(target->weight+delta,-3.0f,3.0f);
+    const uint32_t cell=uint32_t(world.pos_y[id])*world.width+uint32_t(world.pos_x[id]);
+    world.record({world.tick,EventType::CosmicNeutrino,id,invalid_id,cell,int32_t(delta*1000000.0f)});
 }
 
 void NeatBrainMod::on_death(World&,uint32_t agent){if(agent<offspring_parent_.size()){offspring_parent_[agent]=invalid_id;offspring_credit_tick_[agent]=UINT64_MAX;}}
@@ -419,6 +453,44 @@ void NeatBrainMod::log_summary(std::ostream& out) const {
     uint64_t diversity=0;float best=-std::numeric_limits<float>::infinity();uint32_t best_id=invalid_id;for(size_t id=0;id<genomes_.size();++id)if(genomes_[id].valid()){diversity^=mix64(genomes_[id].hash());if(fitness_[id]>best){best=fitness_[id];best_id=uint32_t(id);}}
     out<<" diversity="<<diversity<<" top="<<best_id<<':'<<best<<'\n';
 }
+void NeatBrainMod::write_web_snapshot(const World& world,std::ostream& out) const {
+    out << "{\"enabled\":" << (enabled_?"true":"false") << ",\"generation\":" << generation_
+        << ",\"species_count\":" << species_count() << ",\"agents\":[";
+    if(enabled_){bool first=true;for(size_t i=0;i<genomes_.size();++i){
+        if(!world.alive[i]&&world.birth_tick[i]==UINT64_MAX)continue;
+        if(!first)out<<',';first=false;const Genome& g=genomes_[i];
+        const uint64_t born=world.birth_tick[i];const uint64_t age=born==UINT64_MAX?world.tick:(world.tick>=born?world.tick-born:0);
+        out << "{\"id\":" << i << ",\"gen\":" << g.generation << ",\"species\":" << species_of_[i]
+            << ",\"fitness\":" << std::setprecision(8) << fitness_[i] << ",\"action\":" << unsigned(last_action_[i])
+            << ",\"clan\":" << world.clan_id[i] << ",\"alive\":" << (world.alive[i]?"true":"false")
+            << ",\"age\":" << age << ",\"born\":" << (born==UINT64_MAX?0:born) << '}';
+    }}
+    out << "]}";
+}
+
+void NeatBrainMod::write_web_agent_json(const World& world,uint32_t agent,std::ostream& out) const {
+    if(!enabled_||agent>=genomes_.size()){out<<"{}";return;}
+    uint32_t parent_a=invalid_id,parent_b=invalid_id,offspring=0;
+    const uint64_t born=world.birth_tick[agent];
+    if(born!=UINT64_MAX){
+        for(size_t i=0;i<world.chronicle.size();++i){const Event& e=world.chronicle.at(i);
+            if(e.type==EventType::Birth&&e.actor==agent&&e.tick==born){parent_a=e.subject;parent_b=uint32_t(e.value);break;}
+        }
+        for(size_t i=0;i<world.chronicle.size();++i){const Event& e=world.chronicle.at(i);
+            if(e.type==EventType::Birth&&e.tick>=born&&(e.subject==agent||uint32_t(e.value)==agent))++offspring;
+        }
+    }
+    const Genome& genome=genomes_[agent];
+    out<<"{\"generation\":"<<genome.generation<<",\"species\":"<<species_of_[agent]
+       <<",\"fitness\":"<<std::setprecision(8)<<fitness_[agent]<<",\"genome_hash\":\""<<genome.hash()
+       <<"\",\"action\":\""<<action_name(last_action_[agent])<<"\",\"born\":"<<(born==UINT64_MAX?0:born)
+       <<",\"age\":"<<(born==UINT64_MAX?world.tick:(world.tick>=born?world.tick-born:0))
+       <<",\"parents\":[";
+    if(parent_a!=invalid_id)out<<parent_a;else out<<"null";
+    out<<',';if(parent_b!=invalid_id)out<<parent_b;else out<<"null";
+    out<<"],\"offspring\":"<<offspring<<'}';
+}
+
 uint64_t NeatBrainMod::state_hash() const noexcept {
     if(!enabled_)return 0;uint64_t h=mix64(0x6e6561745f627261ULL^next_node_^uint64_t(next_innovation_)<<16^uint64_t(generation_)<<32^species_next_);
     for(size_t i=0;i<genomes_.size();++i){h=mix64(h^genomes_[i].hash()^std::bit_cast<uint32_t>(fitness_[i])^uint64_t(species_of_[i])<<32^last_action_[i]^uint64_t(genomes_[i].generation)<<40^offspring_parent_[i]^offspring_credit_tick_[i]^uint64_t(uint32_t(previous_x_[i]))<<6^uint64_t(uint32_t(previous_y_[i]))<<22^uint64_t(stuck_ticks_[i])<<48);for(size_t a=0;a<behavior_count;++a)h=mix64(h^action_histograms_[i*behavior_count+a]);}

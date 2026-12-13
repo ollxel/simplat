@@ -16,20 +16,25 @@ ctest --test-dir build --output-on-failure
 
 ```sh
 ./build/simplat --seed 42 --agents 600 --size 120x40 --neat --tui
+./build/simplat --seed 42 --agents 600 --size 120x40 --neat --web 8765
 ./build/simplat --seed 42 --agents 300 --size 128x48 --neat --batch 400
+./build/simplat --seed 42 --agents 300 --cli
 ./build/simplat --sweep --ticks 4000 --trials 2 --agents 64 --size 64x64 --top 5
-./build/simplat --seed 42 --agents 300
 ```
 
-`--neat` loads the deterministic NEAT module. Without it, agents use the core fallback action policy. Batch mode prints status and NEAT action/species/genome diagnostics. The CLI supports `step [N]`, `run [N]`, `inspect <id>`, `story [N]`, `log [N]`, `neat`, `map`, `status`, `tui` (also `gui`), `save`, `load`, and `quit`.
+`--neat` loads the deterministic NEAT module. Without it, agents use the core fallback action policy. Batch mode prints status and NEAT action/species/genome diagnostics. The default interactive prompt and explicit `--cli` keep the CLI available; `--tui` (alias `--gui`) opens the terminal viewport. `--web [PORT]` (default port 8765) starts the React browser client, served by the same C++ process at `http://127.0.0.1:PORT/`; the server binds loopback only. Node.js and npm are required for the Vite production build, which CMake runs automatically when npm is available. The CLI supports `step [N]`, `run [N]`, `inspect <id>`, `story [N]`, `log [N]`, `neat`, `map`, `status`, `tui` (also `gui`), `save`, `load`, and `quit`.
 
 NEAT selects four moves, harvest, attack, share, divide, wall/battery/generator construction, transfer, and break; low-confidence decisions idle. Offspring inherit their parent's clan and receive energy paid at division. Birth cooldowns and an energy-supply carrying capacity limit runaway growth. Same-clan attacks are rejected, and adjacent groups receive a metabolism discount.
 
 `--sweep` (alias `--autotune`) ranks nutrient regeneration, metabolism, birth-cost, and generator-output settings across deterministic NEAT weight seeds. Use `--ticks`, `--trials`, `--agents`, `--size`, and `--top` to set its run budget. Ranked rows include population turnover, combat, structure activity, action diversity, and replay commands. Individual runs accept `--wall-build-cost`, `--battery-build-cost`, `--generator-build-cost`, `--generator-output`, `--generator-contribution`, `--build-cooldown`, `--birth-cooldown`, and `--transfer-rate`.
 
+The Web Observatory is a React 19 client built with Vite. Its uncluttered Canvas field draws terrain, nutrient patches, clan-coloured agents, and structures; small HUD controls show only the essentials. Canvas animation reads a compact binary `SPF1` frame while React updates the textual HUD less often. Static tile sprites are cached. Agent vitals and NEAT genome/parentage details are fetched from `/api/inspect` only after selecting an agent, and appear in a side inspector rather than a permanent lineage panel. Cell selection opens a smaller environment inspector. The TUI shortcuts are available in the browser: Space/P pause, N step, `[`/`]` speed, WASD pan, arrows/HJKL move the selection, +/- zoom, and `:` opens the command bar. The command bar accepts CLI-style commands such as `status`, `map`, `story`, `neat`, `step 100`, `save PATH`, and `load PATH`. Snapshot buttons use `simplat-web.snapshot` in the server working directory.
+
+Battery/generator placement is capped by map area and spacing: batteries have a map-scaled cap and require Manhattan separation; generators have a stricter cap and larger separation. In-progress generators count against the quota, so unfinished sites cannot be spammed. The deterministic long-run regression runs 2,400 ticks and checks the structure limits. Start the UI with `./build/simplat --seed 42 --agents 600 --size 120x120 --neat --web 8765`, then open `http://127.0.0.1:8765/`. The C++ `World` remains the sole simulation authority; no browser-side simulation or external runtime service is used.
+
 The terminal viewport opens with `--tui` (or `--gui`) or from the CLI with `tui`. `@` glyphs use clan colors, nutrient intensity colors the ground, and low/high agent energy tints their background. At larger zoom, agents show clan and energy role, while batteries and generators show charge/progress. Arrow keys or HJKL move the inspection cursor; WASD pans; `+`/`-` expands cells up to three informative columns; Space/P pauses or resumes; N advances exactly one tick; `[`/`]` changes speed through 1x, 2x, 4x, 8x, 16x, and 32x. Press `:` for CLI commands. Q/Escape restores the terminal and returns to the CLI.
 
-The world uses row-major cells, fixed-size SoA agent vectors, and a preallocated event ring. Tick and NEAT decision/evolution paths use preallocated buffers. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [mods/neat_brain/README.md](mods/neat_brain/README.md), and [mods/MODDING.md](mods/MODDING.md).
+The world uses row-major cells, fixed-size SoA agent vectors, and a preallocated event ring. Tick and NEAT decision/evolution paths use preallocated buffers. NEAT blocks immediate reversal into the cell just left and adds deterministic nutrient-aware exploration when an agent stays idle or becomes critically low on energy. A keyed PRNG occasionally applies a tiny weight perturbation (`--neat`, roughly one cosmic-neutrino trial per 8,192 ticks); it is seed/tick deterministic, recorded in the chronicle, snapshot-compatible, and allocation-free in the tick path. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [mods/neat_brain/README.md](mods/neat_brain/README.md), and [mods/MODDING.md](mods/MODDING.md).
 
 ## Repository layout
 

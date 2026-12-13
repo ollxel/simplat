@@ -40,3 +40,7 @@ venv/
 # Logs and temporary files
 *.log
 *.tmp
+
+# React/Vite build products
+/web/node_modules/
+/web/dist/

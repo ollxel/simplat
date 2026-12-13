@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sim/mod_api.hpp"
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -47,7 +48,7 @@ struct SimulationParameters {
   uint16_t wall_hp{200};
 };
 enum class Action : uint8_t { None, Move, Harvest, Attack, Share, Divide, Build, Transfer, Break };
-enum class EventType : uint16_t { Harvest=1, Move, Transfer, Build, Break, Attack, Birth, Death, ModError, Kill, GeneratorCompleted, BatteryBreached, EnergyMilestone, GeneratorDeposit, Share, WallBuilt, BatteryBuilt, GeneratorContribution };
+enum class EventType : uint16_t { Harvest=1, Move, Transfer, Build, Break, Attack, Birth, Death, ModError, Kill, GeneratorCompleted, BatteryBreached, EnergyMilestone, GeneratorDeposit, Share, WallBuilt, BatteryBuilt, GeneratorContribution, CosmicNeutrino };
 struct Event { uint64_t tick{}; EventType type{}; Id actor{invalid_id}, subject{invalid_id}; uint32_t cell{}; int32_t value{}; };
 
 class EventLog {
@@ -109,6 +110,13 @@ public:
   const std::vector<std::string>& mod_errors() const noexcept { return mod_errors_; }
   void inspect_mods(Id agent,std::ostream& out) const;
   void log_mods(std::ostream& out) const;
+  void write_web_mods_json(std::ostream& out) const;
+  void write_web_agent_json(Id agent,std::ostream& out) const;
+  bool can_build_structure(BlockType type,uint32_t target) const noexcept;
+  uint32_t battery_structure_count() const noexcept { return battery_structures_; }
+  uint32_t generator_structure_count() const noexcept { return generator_structures_; }
+  uint32_t battery_structure_limit() const noexcept { return uint32_t(std::max<size_t>(2,cells.size()/512)); }
+  uint32_t generator_structure_limit() const noexcept { return uint32_t(std::max<size_t>(1,cells.size()/4096)); }
 private:
   std::vector<Mod*> mods_;
   std::vector<std::string> components_, actions_, mod_errors_;
@@ -119,6 +127,8 @@ private:
   uint32_t configured_initial_agents_{};
   uint64_t fertility_mass_{};
   uint32_t active_generators_{};
+  uint32_t battery_structures_{};
+  uint32_t generator_structures_{};
   uint32_t living_agents_{};
   Cell invalid_cell_{};
   bool occupancy_ready_{};

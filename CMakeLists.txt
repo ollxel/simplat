@@ -3,8 +3,28 @@ project(simplat VERSION 1.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-add_library(simcore STATIC src/engine.cpp src/render.cpp src/mod_loader.cpp src/view.cpp)
+# Build the React/Vite client together with the native executable when Node is available.
+find_program(NPM_EXECUTABLE npm)
+if(NPM_EXECUTABLE)
+  set(SIMPLAT_WEB_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/web-dist")
+  add_custom_command(
+    OUTPUT "${SIMPLAT_WEB_BUILD_DIR}/index.html"
+    COMMAND ${CMAKE_COMMAND} -E env "SIMPLAT_WEB_OUT_DIR=${SIMPLAT_WEB_BUILD_DIR}" ${NPM_EXECUTABLE} ci --no-audit --no-fund
+    COMMAND ${CMAKE_COMMAND} -E env "SIMPLAT_WEB_OUT_DIR=${SIMPLAT_WEB_BUILD_DIR}" ${NPM_EXECUTABLE} run build
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/web"
+    DEPENDS web/package.json web/package-lock.json web/vite.config.js web/index.html
+            web/src/main.jsx web/src/style.css
+    COMMENT "Building React Web Observatory (Vite)"
+    VERBATIM)
+  add_custom_target(simplat_web_assets DEPENDS "${SIMPLAT_WEB_BUILD_DIR}/index.html")
+else()
+  set(SIMPLAT_WEB_BUILD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/web/dist")
+  message(WARNING "npm not found: run 'cd web && npm ci && npm run build' before using --web")
+endif()
+
+add_library(simcore STATIC src/engine.cpp src/render.cpp src/mod_loader.cpp src/view.cpp src/web.cpp)
 target_include_directories(simcore PUBLIC include)
+target_compile_definitions(simcore PRIVATE SIMPLAT_WEB_DIR="${SIMPLAT_WEB_BUILD_DIR}")
 target_compile_options(simcore PRIVATE -Wall -Wextra -Wpedantic)
 add_library(mod_neat_brain MODULE mods/neat_brain/neat_brain.cpp)
 target_include_directories(mod_neat_brain PRIVATE include mods/neat_brain)
@@ -20,6 +40,9 @@ target_compile_definitions(simplat PRIVATE
   SIMPLAT_MOD_LIB_DIR="${CMAKE_CURRENT_BINARY_DIR}")
 set_target_properties(simplat PROPERTIES ENABLE_EXPORTS ON)
 add_dependencies(simplat mod_neat_brain)
+if(TARGET simplat_web_assets)
+  add_dependencies(simplat simplat_web_assets)
+endif()
 include(CTest)
 if(BUILD_TESTING)
   add_executable(simplat_smoke tests/smoke.cpp)
