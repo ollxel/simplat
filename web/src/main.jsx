@@ -7,7 +7,7 @@ const clanHue = (id) => (Number(id) * 47 + 158) % 360;
 const speedLevels = [1, 2, 4, 8, 16, 32];
 const terrainNames = ['Ground', 'Grass', 'Woodland', 'Rock', 'Water'];
 const blockNames = ['None', 'Wall', 'Battery', 'Generator'];
-const actionLabels = { move_n: 'Move north', move_e: 'Move east', move_s: 'Move south', move_w: 'Move west', harvest: 'Harvest', attack: 'Attack', share: 'Share energy', divide: 'Reproduce', build_wall: 'Build wall', build_battery: 'Build battery', build_generator: 'Build generator', transfer: 'Transfer energy', break: 'Break obstacle', idle: 'Idle' };
+const actionLabels = { move_n: 'Move north', move_e: 'Move east', move_s: 'Move south', move_w: 'Move west', harvest: 'Harvest', attack: 'Attack', share: 'Share energy', divide: 'Reproduce', idle: 'Idle' };
 
 function decodeFrame(buffer) {
   const data = new DataView(buffer);
@@ -69,7 +69,7 @@ function drawField(canvas, frame, camera, zoom, selectedCell) {
   }
   if (selectedCell) { const sx = (selectedCell.x - camera.x) * size, sy = (selectedCell.y - camera.y) * size; ctx.strokeStyle = '#e0d8bd'; ctx.lineWidth = 1.5; ctx.strokeRect(sx + 1, sy + 1, size - 2, size - 2); }
 }
-function AgentInspector({ agentId, onClose, onSelectAgent }) {
+function AgentInspector({ agentId, onClose }) {
   const [detail, setDetail] = useState(null), [error, setError] = useState('');
   useEffect(() => {
     let alive = true; const controller = new AbortController();
@@ -77,16 +77,15 @@ function AgentInspector({ agentId, onClose, onSelectAgent }) {
     load(); const timer = setInterval(load, 1200);
     return () => { alive = false; controller.abort(); clearInterval(timer); };
   }, [agentId]);
-  const genome = detail?.neat?.['sim.neat_brain'];
+  const brain = detail?.brain?.['sim.recurrent_brain'];
   return <aside className="inspector" aria-label="Agent inspector">
     <header className="inspector-head"><div><div className="overline">Selected agent</div><h2>#{agentId}</h2></div><button className="close" onClick={onClose} aria-label="Close inspector">×</button></header>
     {error && <p className="notice">{error}</p>}{!detail && !error && <p className="muted">Reading agent state…</p>}
     {detail && <>
-      <div className="agent-identity"><span className="clan-mark" style={{ '--clan': clanHue(detail.clan) }}></span><div><strong>Clan {detail.clan}</strong><small>Coordinates {detail.x}, {detail.y}</small></div><span className={`alive ${detail.alive ? 'is-alive' : ''}`}>{detail.alive ? 'Alive' : 'Lost'}</span></div>
+      <div className="agent-identity"><span className="clan-mark" style={{ '--clan': clanHue(detail.clan) }}></span><div><strong>Lineage label {detail.clan}</strong><small>Coordinates {detail.x}, {detail.y}</small></div><span className={`alive ${detail.alive ? 'is-alive' : ''}`}>{detail.alive ? 'Alive' : 'Lost'}</span></div>
       <div className="bars"><div className="barline"><div><span>Energy</span><b>{detail.energy} / {detail.max_energy}</b></div><i><em style={{ width: `${$(100 * detail.energy / Math.max(1, detail.max_energy), 0, 100)}%` }} /></i></div><div className="barline"><div><span>Health</span><b>{detail.hp} / {detail.max_hp}</b></div><i><em className="health" style={{ width: `${$(100 * detail.hp / Math.max(1, detail.max_hp), 0, 100)}%` }} /></i></div></div>
-      <section className="detail-section"><div className="section-label">Condition</div><dl className="detail-grid"><div><dt>Strength</dt><dd>{detail.strength}</dd></div><div><dt>Age</dt><dd>{genome?.age ?? '—'} ticks</dd></div><div><dt>Current action</dt><dd>{actionLabels[genome?.action] || genome?.action || '—'}</dd></div><div><dt>Gestation</dt><dd>{detail.gestation || '—'}</dd></div></dl></section>
-      <section className="detail-section"><div className="section-label">Genome</div><dl className="detail-grid"><div><dt>Generation</dt><dd>{genome?.generation ?? '—'}</dd></div><div><dt>Species</dt><dd>{genome?.species ?? '—'}</dd></div><div><dt>Fitness</dt><dd>{Number(genome?.fitness || 0).toFixed(2)}</dd></div><div><dt>Offspring</dt><dd>{genome?.offspring ?? 0}</dd></div></dl><div className="hashline"><span>Genome fingerprint</span><code>{genome?.genome_hash || 'NEAT disabled'}</code></div></section>
-      <section className="detail-section lineage-detail"><div className="section-label">Parentage</div><div className="parents">{(genome?.parents || [null, null]).map((id, index) => <div className="parent" key={index}><span>Parent {index + 1}</span>{id == null ? <b className="muted">Founder</b> : <button onClick={() => onSelectAgent(id)}>Agent #{id}</button>}</div>)}</div></section>
+      <section className="detail-section"><div className="section-label">Condition</div><dl className="detail-grid"><div><dt>Strength</dt><dd>{detail.strength}</dd></div><div><dt>Age</dt><dd>{brain ? Math.max(0, Number(detail.tick) - Number(brain.born)) : '—'} ticks</dd></div><div><dt>Current action</dt><dd>{actionLabels[brain?.action] || brain?.action || '—'}</dd></div><div><dt>Gestation</dt><dd>{detail.gestation || '—'}</dd></div></dl></section>
+      <section className="detail-section"><div className="section-label">Recurrent controller</div><dl className="detail-grid"><div><dt>Architecture</dt><dd>{brain ? `${brain.hidden_units} recurrent units` : 'Disabled'}</dd></div><div><dt>Active connections</dt><dd>{brain ? `${brain.connections} / ${brain.connection_limit}` : '—'}</dd></div><div><dt>Previous action</dt><dd>{brain ? (brain.last_action_succeeded ? 'Succeeded' : 'Failed') : '—'}</dd></div><div><dt>Born at tick</dt><dd>{brain?.born ?? '—'}</dd></div></dl><div className="hashline"><span>Controller fingerprint</span><code>{brain?.hash || 'Controller unavailable'}</code></div></section>
       <footer className="inspector-foot">State at tick {detail.tick}</footer>
     </>}
   </aside>;
@@ -219,9 +218,9 @@ function App() {
       <div className="field-legend"><span><i className="legend-agent"/>agents</span><span><i className="legend-resource"/>nutrients</span><span><i className="legend-structure"/>structures</span></div>
       <div className="field-hint">Drag to move · Scroll to zoom · 0 fit · Click an agent to inspect</div>
     </section>
-    {selectedAgent!==null&&<AgentInspector key={selectedAgent} agentId={selectedAgent} onClose={closeInspector} onSelectAgent={id=>{setSelectedAgent(id);const frame=frameRef.current;let x=null,y=null;if(frame){for(let i=0,p=frame.agentOffset;i<frame.count;i++,p+=22)if(frame.data.getUint32(p,true)===id){x=frame.data.getUint16(p+4,true);y=frame.data.getUint16(p+6,true);break;}}if(x!==null)focusCell(x,y,frame);}}/>}
+    {selectedAgent!==null&&<AgentInspector key={selectedAgent} agentId={selectedAgent} onClose={closeInspector}/>}
     {selectedAgent===null&&selectedCell&&<FieldInspector cell={selectedCell} onClose={closeInspector}/>}
-    {commandOpen&&<div className="command-layer" role="dialog" aria-modal="true"><form className="command-box" onSubmit={submitCommand}><span>:</span><input ref={commandRef} autoFocus value={command} onChange={e=>setCommand(e.target.value)} placeholder="step 100 · status · map · story · neat · save PATH…"/><button type="submit">Run</button><button type="button" className="command-close" onClick={()=>setCommandOpen(false)}>Esc</button></form>{commandOutput&&<pre className="command-output">{commandOutput}</pre>}</div>}
+    {commandOpen&&<div className="command-layer" role="dialog" aria-modal="true"><form className="command-box" onSubmit={submitCommand}><span>:</span><input ref={commandRef} autoFocus value={command} onChange={e=>setCommand(e.target.value)} placeholder="step 100 · status · map · story · brain"/><button type="submit">Run</button><button type="button" className="command-close" onClick={()=>setCommandOpen(false)}>Esc</button></form>{commandOutput&&<pre className="command-output">{commandOutput}</pre>}</div>}
     {notice&&<div className="notice-toast">{notice}</div>}{commandOutput&&!commandOpen&&<div className="command-result"><pre>{commandOutput}</pre><button aria-label="Dismiss command output" onClick={()=>setCommandOutput('')}>×</button></div>}
     <footer className="keyline"><span><kbd>Space</kbd>/<kbd>P</kbd> pause</span><span><kbd>N</kbd> step</span><span><kbd>[</kbd>/<kbd>]</kbd> speed</span><span><kbd>WASD</kbd> pan</span><span><kbd>← ↑ ↓ →</kbd>/<kbd>HJKL</kbd> inspect</span><span><kbd>+</kbd>/<kbd>−</kbd> zoom</span><span><kbd>0</kbd> fit</span><span><kbd>:</kbd> command</span><span className="connection"><i/> C++ engine</span></footer>
   </main>;

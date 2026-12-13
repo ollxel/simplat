@@ -10,17 +10,16 @@ using ActionCallback=std::function<void(World&,uint32_t,uint32_t,int32_t)>;
 using PolicyCallback=std::function<bool(World&,std::string_view,uint32_t,uint32_t&)>;
 struct AgentView {
   uint32_t id{~0u}; uint64_t tick{}; int32_t x{},y{},hp{},max_hp{},energy{},max_energy{};
-  uint32_t clan_id{};
   uint8_t perception_radius{}; uint32_t nearby_energy{};
   uint32_t nearest_agent{~0u};
-  uint32_t nearest_adjacent_agent{~0u}, compatible_partner{~0u};
+  uint32_t nearest_adjacent_agent{~0u};
   int32_t energy_gradient_x{},energy_gradient_y{};
   uint16_t nearest_agent_distance{UINT16_MAX};
   uint16_t nearby_agents{},nearby_threats{};
-  uint16_t nearby_allies{},nearby_enemies{};
-  uint16_t nearest_ally_distance{UINT16_MAX},nearest_enemy_distance{UINT16_MAX};
-  uint32_t nearest_ally{~0u},nearest_enemy{~0u};
   uint32_t nearest_energy_cell{~0u};
+  uint32_t nearest_patch_cell{~0u};
+  uint32_t nearest_patch_energy{};
+  uint16_t nearest_patch_distance{UINT16_MAX};
   uint32_t nearest_battery_cell{~0u}, nearest_generator_cell{~0u};
   uint32_t nearest_battery_energy{}, nearest_generator_energy{};
   uint16_t nearest_battery_distance{UINT16_MAX}, nearest_generator_distance{UINT16_MAX};
@@ -54,6 +53,7 @@ public:
   virtual bool supplies_intents() const noexcept { return false; }
   virtual bool on_agent_tick(World&,uint32_t,const AgentView&,ActionIntent&) { return false; }
   virtual void on_action_result(World&,uint32_t,uint32_t,bool) {}
+  virtual int32_t metabolic_cost(World&,uint32_t) { return 0; }
   virtual uint64_t state_hash() const noexcept { return 0; }
   virtual void log_summary(std::ostream&) const {}
   // Optional JSON fragment for observation clients; called outside tick().

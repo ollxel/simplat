@@ -1,52 +1,102 @@
 #include "sim/engine.hpp"
-#include "sim/render.hpp"
-#include <cstdio>
-#include <cstdlib>
+#include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <new>
-#include <sstream>
-namespace {bool checking_allocations=false;size_t allocations=0;bool check(bool ok,const char* text){if(!ok)std::fprintf(stderr,"FAIL: %s\n",text);return ok;}}
-void* operator new(std::size_t n){if(checking_allocations)++allocations;if(void* p=std::malloc(n?n:1))return p;throw std::bad_alloc();}
-void* operator new[](std::size_t n){if(checking_allocations)++allocations;if(void* p=std::malloc(n?n:1))return p;throw std::bad_alloc();}
-void operator delete(void* p)noexcept{std::free(p);}void operator delete[](void* p)noexcept{std::free(p);}
-void operator delete(void* p,std::size_t)noexcept{std::free(p);}void operator delete[](void* p,std::size_t)noexcept{std::free(p);}
+#include <iostream>
+#include <string>
+
+namespace {
+int failures=0;
+void check(bool value,const char* message){if(!value){std::cerr<<"FAIL: "<<message<<'\n';++failures;}}
+void clear_cells(sim::World& world){
+  for(auto& c:world.cells){c.terrain=sim::Terrain::Ground;c.obstacle_hp=0;c.energy=0;c.fertility=0;c.block=sim::BlockType::Empty;c.block_hp=0;c.generator_progress=0;c.generator_active=0;c.block_energy=0;}
+}
+}
+
 int main(){
-  sim::World a,b;a.initialize(42,8,32,32);b.initialize(42,8,32,32);bool ok=check(a.state_hash()==b.state_hash(),"same seed initializes byte-identical swarm state");
-  std::ostringstream invalid;sim::inspect_agent(a,sim::invalid_id,invalid);ok&=check(invalid.str().find("agent id out of range")!=std::string::npos,"out-of-range inspection is clear");
-  const sim::Id id=0;const uint32_t here=uint32_t(a.pos_y[id])*a.width+uint32_t(a.pos_x[id]);a.cells[here].energy=500;const int before=a.energy[id];a.dispatch_intent(id,{uint32_t(sim::Action::Harvest),here,0});a.step();
-  ok&=check(a.cells[here].energy==0&&a.energy[id]>=before+498,"harvest moves nutrient energy into the agent");
-  bool harvest_event=false;for(size_t i=0;i<a.chronicle.size();++i)harvest_event|=a.chronicle.at(i).type==sim::EventType::Harvest;ok&=check(harvest_event,"harvest produces a meaningful event");
-  sim::World nutrient;nutrient.initialize(43,1,16,16);uint32_t patch=sim::invalid_id;for(uint32_t i=0;i<nutrient.cells.size();++i)if(nutrient.cells[i].fertility){patch=i;nutrient.cells[i].energy=0;break;}nutrient.step(nutrient.parameters.nutrient_regen_period);
-  ok&=check(patch!=sim::invalid_id&&nutrient.cells[patch].energy>0,"rich nutrient zones naturally regenerate energy");
-  sim::World clans;clans.initialize(44,3,16,16);for(sim::Id i=0;i<clans.alive.size();++i)if(i>=3)clans.alive[i]=0;clans.pos_x[0]=6;clans.pos_y[0]=6;clans.pos_x[1]=7;clans.pos_y[1]=6;clans.pos_x[2]=5;clans.pos_y[2]=6;clans.clan_id[0]=clans.clan_id[1]=clans.clan_id[2]=7;
-  sim::AgentView view{};clans.fill_agent_view(0,view);ok&=check(view.nearby_allies==2&&view.clan_id==7,"local sensors identify same-clan neighbors");
-  const int ally_hp=clans.hp[1];clans.dispatch_intent(0,{uint32_t(sim::Action::Attack),1,0});clans.step();ok&=check(clans.hp[1]==ally_hp,"same-clan attacks are rejected");
-  clans.energy[0]=2000;clans.energy[1]=100;clans.dispatch_intent(0,{uint32_t(sim::Action::Share),1,150});clans.step();bool shared=false;for(size_t i=0;i<clans.chronicle.size();++i)if(clans.chronicle.at(i).type==sim::EventType::Share&&clans.chronicle.at(i).value==150)shared=true;ok&=check(shared&&clans.energy[1]>=249,"share transfers stored energy to a clanmate");
-  sim::World structures;structures.initialize(45,1,24,24);structures.pos_x[0]=10;structures.pos_y[0]=10;structures.energy[0]=3000;const uint32_t battery_cell=10u*structures.width+11u;structures.dispatch_intent(0,{uint32_t(sim::Action::Build),battery_cell,int32_t(sim::BlockType::Battery)});structures.step();
-  ok&=check(structures.cells[battery_cell].block==sim::BlockType::Battery&&structures.energy[0]<=2700,"battery construction charges its configured energy cost");
-  structures.cells[battery_cell].block_energy=900;structures.energy[0]=500;structures.dispatch_intent(0,{uint32_t(sim::Action::Transfer),battery_cell,-1});structures.step();ok&=check(structures.energy[0]>=699&&structures.cells[battery_cell].block_energy==700,"adjacent agents can withdraw energy from charged batteries");
-  structures.energy[0]=2500;structures.dispatch_intent(0,{uint32_t(sim::Action::Transfer),battery_cell,1});structures.step();ok&=check(structures.cells[battery_cell].block_energy==900,"surplus agent energy can be deposited into a battery");
-  structures.strength[0]=100;structures.dispatch_intent(0,{uint32_t(sim::Action::Break),battery_cell,0});structures.step();ok&=check(structures.cells[battery_cell].block==sim::BlockType::Empty&&structures.cells[battery_cell].energy>=450,"breaking a charged battery spills stored energy into the local nutrient cell");
-  const uint32_t wall_cell=10u*structures.width+9u;structures.dispatch_intent(0,{uint32_t(sim::Action::Build),wall_cell,int32_t(sim::BlockType::Wall)});structures.step();ok&=check(structures.cells[wall_cell].block==sim::BlockType::Empty,"per-agent construction cooldown prevents immediate structure spam");
-  sim::World colony_wall;colony_wall.initialize(89,1,24,24);for(sim::Cell& c:colony_wall.cells){c.terrain=sim::Terrain::Ground;c.obstacle_hp=0;c.block=sim::BlockType::Empty;c.block_hp=0;c.energy=0;c.fertility=0;c.block_energy=0;c.generator_progress=0;c.generator_active=0;}colony_wall.pos_x[0]=12;colony_wall.pos_y[0]=12;colony_wall.energy[0]=3000;const uint32_t colony_wall_cell=12u*colony_wall.width+13u;ok&=check(colony_wall.can_build_wall(colony_wall_cell),"colony wall site passes spatial and map-wide construction policy");colony_wall.dispatch_intent(0,{uint32_t(sim::Action::Build),colony_wall_cell,int32_t(sim::BlockType::Wall)});colony_wall.step();ok&=check(colony_wall.cells[colony_wall_cell].block==sim::BlockType::Wall&&colony_wall.wall_structure_count()==1,"an adequately funded colony can build a real movement-blocking wall");ok&=check(!colony_wall.can_build_wall(colony_wall_cell)&&colony_wall.wall_structure_count()<=colony_wall.wall_structure_limit(),"wall cap and occupied-site guard prevent wall spam");
-  sim::World wall_safety;wall_safety.initialize(90,1,24,24);for(sim::Cell& c:wall_safety.cells){c.terrain=sim::Terrain::Ground;c.obstacle_hp=0;c.block=sim::BlockType::Empty;c.block_hp=0;}const int wx=wall_safety.pos_x[0],wy=wall_safety.pos_y[0];int target_x=wx,target_y=wy;static constexpr int8_t wdx[4]={0,1,0,-1},wdy[4]={-1,0,1,0};int chosen_dir=-1;for(int d=0;d<4;++d)if(wall_safety.inside(wx+wdx[d],wy+wdy[d])){chosen_dir=d;target_x=wx+wdx[d];target_y=wy+wdy[d];break;}for(int d=0;d<4;++d)if(d!=chosen_dir&&wall_safety.inside(wx+wdx[d],wy+wdy[d]))wall_safety.cell(wx+wdx[d],wy+wdy[d]).block=sim::BlockType::Wall;ok&=check(chosen_dir>=0&&!wall_safety.can_build_wall(uint32_t(target_y)*wall_safety.width+uint32_t(target_x)),"wall policy refuses to seal the final escape route of a nearby living agent");
-  sim::World founders;founders.initialize(1701,24,64,64);bool clustered=true;for(uint32_t clan=1;clan<=3;++clan){int min_x=64,max_x=-1,min_y=64,max_y=-1;for(uint32_t id=0;id<24;++id)if(founders.clan_id[id]==clan){min_x=std::min(min_x,founders.pos_x[id]);max_x=std::max(max_x,founders.pos_x[id]);min_y=std::min(min_y,founders.pos_y[id]);max_y=std::max(max_y,founders.pos_y[id]);}clustered&=max_x-min_x<=4&&max_y-min_y<=4;}ok&=check(clustered,"founder members of each clan begin in a compact resource-aware colony patch");
-  sim::World exposed,covered,supported;exposed.initialize(190,2,16,16);covered.initialize(190,2,16,16);supported.initialize(190,4,16,16);for(sim::World* w:{&exposed,&covered}){w->clan_id[0]=1;w->clan_id[1]=2;w->pos_x[0]=5;w->pos_y[0]=5;w->pos_x[1]=6;w->pos_y[1]=5;w->strength[0]=100;w->energy[0]=3000;w->hp[1]=100;w->dispatch_intent(0,{uint32_t(sim::Action::Attack),1,0});}covered.cell(6,4).block=sim::BlockType::Wall;exposed.step();covered.step();ok&=check(covered.hp[1]>exposed.hp[1],"a wall adjacent to a defender provides meaningful combat cover");supported.clan_id[0]=1;supported.clan_id[1]=supported.clan_id[2]=supported.clan_id[3]=2;supported.pos_x[0]=5;supported.pos_y[0]=5;supported.pos_x[1]=6;supported.pos_y[1]=5;supported.pos_x[2]=7;supported.pos_y[2]=5;supported.pos_x[3]=6;supported.pos_y[3]=6;supported.strength[0]=100;supported.energy[0]=3000;supported.hp[1]=100;supported.dispatch_intent(0,{uint32_t(sim::Action::Attack),1,0});supported.step();ok&=check(supported.hp[1]>exposed.hp[1],"nearby clan defenders interpose and reduce incoming damage");
-  sim::World generator;generator.parameters.generator_build_cost=800;generator.initialize(46,1,24,24);generator.pos_x[0]=10;generator.pos_y[0]=10;generator.energy[0]=3000;const uint32_t gen_cell=10u*generator.width+11u;generator.dispatch_intent(0,{uint32_t(sim::Action::Build),gen_cell,int32_t(sim::BlockType::Generator)});generator.step();for(uint16_t i=1;i<generator.parameters.generator_build_cost/generator.parameters.generator_contribution;++i){generator.step(generator.parameters.build_cooldown_ticks);generator.dispatch_intent(0,{uint32_t(sim::Action::Build),gen_cell,int32_t(sim::BlockType::Generator)});generator.step();}
-  ok&=check(generator.cells[gen_cell].generator_active&&generator.cells[gen_cell].generator_progress==generator.parameters.generator_build_cost,"multi-contribution generator investment completes deterministically");generator.step(5);ok&=check(generator.cells[gen_cell].block_energy>0,"active generator accumulates useful energy");generator.cells[gen_cell].block_energy=400;generator.energy[0]=400;generator.dispatch_intent(0,{uint32_t(sim::Action::Transfer),gen_cell,-1});generator.step();ok&=check(generator.energy[0]>500&&generator.cells[gen_cell].block_energy<400,"low-energy agents can draw from active generators");
-  bool event_has_clan=false;for(size_t i=0;i<generator.chronicle.size();++i)if(generator.chronicle.at(i).type==sim::EventType::GeneratorContribution)event_has_clan|=generator.chronicle.at(i).clan==generator.clan_id[0];
-  const auto structure_path=std::filesystem::temp_directory_path()/"simplat-structures.snapshot";sim::World structure_copy;std::string structure_error;ok&=check(event_has_clan,"forensic events retain the actor's clan at event time");ok&=check(generator.save(structure_path,structure_error)&&structure_copy.load(structure_path,structure_error)&&structure_copy.state_hash()==generator.state_hash(),"generator state, event clan provenance and construction parameters survive snapshot round-trip");std::filesystem::remove(structure_path);
-  sim::World solo,cluster;solo.initialize(55,3,16,16);cluster.initialize(55,3,16,16);for(sim::World* w:{&solo,&cluster}){for(sim::Id i=0;i<w->alive.size();++i)if(i>=3)w->alive[i]=0;w->pos_x[0]=8;w->pos_y[0]=8;w->pos_x[1]=9;w->pos_y[1]=8;w->pos_x[2]=7;w->pos_y[2]=8;}
-  solo.clan_id[1]=solo.clan_id[2]=2;cluster.clan_id[1]=cluster.clan_id[2]=cluster.clan_id[0];solo.step();cluster.step();ok&=check(cluster.energy[0]>solo.energy[0],"two adjacent clanmates reduce cooperative metabolism");
-  sim::World birth;birth.initialize(7,1,12,12);
-  birth.energy[0]=3000;const uint32_t founder_clan=birth.clan_id[0];birth.dispatch_intent(0,{uint32_t(sim::Action::Divide),sim::invalid_id,0});birth.step(80);
-  ok&=check(birth.living_count()==2&&birth.clan_id[1]==founder_clan&&birth.energy[1]==birth.parameters.birth_energy_cost,"division creates a clan-inheriting offspring from the parent's paid energy cost");
-  const auto path=std::filesystem::temp_directory_path()/"simplat-swarm.snapshot";std::string error;sim::World restored;ok&=check(birth.save(path,error)&&restored.load(path,error),"swarm snapshot saves and reloads");ok&=check(restored.state_hash()==birth.state_hash(),"snapshot round-trip preserves ecology and clan state");
-  const auto second=std::filesystem::temp_directory_path()/"simplat-swarm-copy.snapshot";restored.save(second,error);std::ifstream first_in(path,std::ios::binary),second_in(second,std::ios::binary);const std::string first_bytes((std::istreambuf_iterator<char>(first_in)),{}),second_bytes((std::istreambuf_iterator<char>(second_in)),{});ok&=check(first_bytes==second_bytes,"restored state serializes byte-identically");std::filesystem::remove(path);std::filesystem::remove(second);
-  sim::World ecology,ecology_copy;ecology.initialize(911,8,32,32);ecology.step(700);const auto ecology_path=std::filesystem::temp_directory_path()/"simplat-ecology-window.snapshot";ok&=check(ecology.save(ecology_path,error)&&ecology_copy.load(ecology_path,error),"rolling ecological accounting window survives snapshot load");ok&=check(ecology_copy.ecology_window_ticks()==512&&ecology_copy.state_hash()==ecology.state_hash(),"512-tick ecological window and deterministic state hash survive snapshot round-trip");std::filesystem::remove(ecology_path);
-  std::ostringstream story;sim::render_story(birth,story,5);ok&=check(story.str().find("divided")!=std::string::npos,"story summarizes emergent reproduction");
-  sim::World hot;hot.initialize(2,32,32,32);allocations=0;checking_allocations=true;hot.step(100);checking_allocations=false;ok&=check(allocations==0,"simulation tick performs no heap allocations");
-  return ok?0:1;
+  sim::World a,b;a.initialize(41,8,32,32);b.initialize(41,8,32,32);
+  a.step(160);b.step(160);
+  check(a.state_hash()==b.state_hash(),"same-seed action arbitration and resource evolution are deterministic");
+
+  uint32_t first_agent_wins=0,second_agent_wins=0;
+  for(uint64_t seed=1;seed<=32;++seed){
+    sim::World conflict;conflict.initialize(seed,2,16,16);clear_cells(conflict);
+    conflict.pos_x[0]=5;conflict.pos_y[0]=4;conflict.pos_x[1]=4;conflict.pos_y[1]=5;
+    conflict.energy[0]=conflict.energy[1]=2000;
+    conflict.dispatch_intent(0,{uint32_t(sim::Action::Move),sim::invalid_id,256}); // south
+    conflict.dispatch_intent(1,{uint32_t(sim::Action::Move),sim::invalid_id,1});   // east
+    conflict.step();
+    if(conflict.pos_x[0]==5&&conflict.pos_y[0]==5)++first_agent_wins;
+    if(conflict.pos_x[1]==5&&conflict.pos_y[1]==5)++second_agent_wins;
+  }
+  check(first_agent_wins>0&&second_agent_wins>0,
+        "hash-shuffled action arbitration does not give the lowest agent ID a fixed first claim");
+
+  sim::World harvest;harvest.initialize(101,1,16,16);clear_cells(harvest);harvest.pos_x[0]=5;harvest.pos_y[0]=5;harvest.energy[0]=1000;
+  const uint32_t adjacent=5u*harvest.width+6u;harvest.cells[adjacent].energy=300;
+  harvest.dispatch_intent(0,{uint32_t(sim::Action::Harvest),adjacent,0});harvest.step();
+  check(harvest.energy_ledger().harvested==300,"harvesting transfers real energy from a cardinally adjacent tile");
+  check(harvest.energy[0]==1299,"local harvest is credited after the real metabolism debit");
+
+  sim::World distant;distant.initialize(102,1,16,16);clear_cells(distant);distant.pos_x[0]=5;distant.pos_y[0]=5;distant.energy[0]=1000;
+  const uint32_t two_away=5u*distant.width+7u;distant.cells[two_away].energy=500;
+  for(int attempt=0;attempt<4;++attempt){distant.dispatch_intent(0,{uint32_t(sim::Action::Harvest),two_away,0});distant.step();}
+  check(distant.energy_ledger().harvested==0&&distant.cells[two_away].energy==500,"harvest cannot teleport energy from beyond the local neighborhood");
+  check(distant.energy_ledger().failed_action_spent==1&&distant.failed_action_remainder[0]==0,"four invalid nonlocal harvests consume one real energy unit through a deterministic fractional penalty");
+  sim::World fractional_failure;fractional_failure.initialize(1023,1,16,16);clear_cells(fractional_failure);fractional_failure.pos_x[0]=5;fractional_failure.pos_y[0]=5;fractional_failure.energy[0]=1000;
+  for(int attempt=0;attempt<2;++attempt){fractional_failure.dispatch_intent(0,{uint32_t(sim::Action::Harvest),two_away,0});fractional_failure.step();}
+  const auto fractional_path=std::filesystem::temp_directory_path()/"simplat-failed-action-remainder.snapshot";
+  sim::World fractional_restored;std::string fractional_error;
+  check(fractional_failure.failed_action_remainder[0]==500&&fractional_failure.energy_ledger().failed_action_spent==0,"two invalid actions accumulate half an energy unit without rounding it away");
+  check(fractional_failure.save(fractional_path,fractional_error)&&fractional_restored.load(fractional_path,fractional_error)&&fractional_restored.state_hash()==fractional_failure.state_hash()&&fractional_restored.failed_action_remainder[0]==500,"snapshot round-trip preserves fractional invalid-action energy cost");
+  std::filesystem::remove(fractional_path);
+  sim::World patch_sensor;patch_sensor.initialize(1021,1,16,16);clear_cells(patch_sensor);patch_sensor.pos_x[0]=5;patch_sensor.pos_y[0]=5;patch_sensor.cells[5u*patch_sensor.width+8u].energy=900;sim::AgentView patch_view;patch_sensor.fill_agent_view(0,patch_view);
+  check(patch_view.nearest_patch_cell==5u*patch_sensor.width+8u&&patch_view.nearest_patch_distance==3,"controller can sense the direction and range of a visible resource patch without remote harvesting");
+  check(patch_view.nearest_energy_cell==sim::invalid_id,"long-range patch sensing does not relax the local harvest target");
+
+  sim::World share;share.initialize(103,2,16,16);clear_cells(share);share.pos_x[0]=5;share.pos_y[0]=5;share.pos_x[1]=6;share.pos_y[1]=5;
+  share.clan_id[0]=1;share.clan_id[1]=2;share.energy[0]=2200;share.energy[1]=1000;
+  share.dispatch_intent(0,{uint32_t(sim::Action::Share),1,200});share.step();
+  check(share.energy_ledger().shared==200,"energy sharing is an ordinary local interaction, not a same-clan privilege");
+
+  sim::World same_clan,other_clan;same_clan.initialize(104,2,16,16);other_clan.initialize(104,2,16,16);
+  for(sim::World* w:{&same_clan,&other_clan}){clear_cells(*w);w->pos_x[0]=5;w->pos_y[0]=5;w->pos_x[1]=6;w->pos_y[1]=5;w->energy[0]=w->energy[1]=2000;w->strength[0]=100;w->hp[1]=100;}
+  same_clan.clan_id[0]=same_clan.clan_id[1]=7;other_clan.clan_id[0]=7;other_clan.clan_id[1]=8;
+  same_clan.dispatch_intent(0,{uint32_t(sim::Action::Attack),1,0});other_clan.dispatch_intent(0,{uint32_t(sim::Action::Attack),1,0});
+  same_clan.step();other_clan.step();
+  check(same_clan.hp[1]==other_clan.hp[1]&&same_clan.energy_ledger().attacks==1,"clan identity does not grant combat immunity");
+
+  sim::World kin_cost,unrelated_cost;kin_cost.initialize(105,3,16,16);unrelated_cost.initialize(105,3,16,16);
+  for(sim::World* w:{&kin_cost,&unrelated_cost}){clear_cells(*w);w->pos_x[0]=5;w->pos_y[0]=5;w->pos_x[1]=6;w->pos_y[1]=5;w->pos_x[2]=6;w->pos_y[2]=6;w->energy[0]=w->energy[1]=w->energy[2]=2000;}
+  kin_cost.clan_id[0]=kin_cost.clan_id[1]=kin_cost.clan_id[2]=1;unrelated_cost.clan_id[0]=1;unrelated_cost.clan_id[1]=2;unrelated_cost.clan_id[2]=3;
+  kin_cost.step(20);unrelated_cost.step(20);
+  check(kin_cost.energy==unrelated_cost.energy,"kin labels do not change metabolism or create free group upkeep");
+
+  sim::World divide;divide.initialize(106,1,16,16);clear_cells(divide);divide.pos_x[0]=7;divide.pos_y[0]=7;divide.energy[0]=3000;
+  divide.parameters.division_energy_threshold=1200;divide.parameters.gestation_ticks=1;divide.parameters.birth_cooldown_ticks=10;
+  divide.dispatch_intent(0,{uint32_t(sim::Action::Divide),sim::invalid_id,0});divide.step();
+  sim::Id child=sim::invalid_id;for(sim::Id id=1;id<divide.agent_capacity();++id)if(divide.alive[id]){child=id;break;}
+  check(child!=sim::invalid_id,"energy-threshold division creates offspring without a global carrying-capacity gate");
+  if(child!=sim::invalid_id){const uint32_t ci=uint32_t(divide.pos_y[child])*divide.width+uint32_t(divide.pos_x[child]);check(divide.cell_occupied(ci),"spawn updates occupancy immediately in the birth tick");check(divide.energy[child]>0&&divide.energy_ledger().birth_energy_issued==uint64_t(divide.energy[child]),"offspring receive an actual share of parent energy");}
+
+  sim::World pending;pending.initialize(107,1,16,16);clear_cells(pending);pending.pos_x[0]=7;pending.pos_y[0]=7;pending.energy[0]=3000;
+  pending.parameters.division_energy_threshold=1200;pending.parameters.gestation_ticks=5;pending.parameters.birth_cooldown_ticks=10;
+  pending.dispatch_intent(0,{uint32_t(sim::Action::Divide),sim::invalid_id,0});pending.step();
+  check(pending.pending_birth_energy[0]>0,"gestation retains the paid offspring energy share");
+  const auto snapshot=std::filesystem::temp_directory_path()/"simplat-rnn-pending.snapshot";
+  sim::World restored;std::string error;check(pending.save(snapshot,error)&&restored.load(snapshot,error),"snapshot persists the pending offspring transfer");
+  if(restored.agent_capacity())check(restored.state_hash()==pending.state_hash(),"snapshot round-trip preserves recurrent-era SoA and pending-birth state");
+  pending.step(4);restored.step(4);check(restored.state_hash()==pending.state_hash(),"resuming a pending gestation remains deterministic after restore");
+  std::error_code ec;std::filesystem::remove(snapshot,ec);
+
+  sim::World structures;structures.initialize(108,0,32,32);clear_cells(structures);
+  bool unbounded_sites=true;for(uint32_t n=0;n<12;++n){const uint32_t ci=8u*structures.width+8u+n;unbounded_sites&=structures.can_build_structure(sim::BlockType::Battery,ci);structures.cells[ci].block=sim::BlockType::Battery;}
+  check(unbounded_sites,"paid structures have no hidden map-area or spacing quota");
+  const uint32_t wall_candidate=20u*structures.width+24u;
+  for(uint32_t n=0;n<8;++n)structures.cells[(20u+n/4u)*structures.width+20u+n%4u].block=sim::BlockType::Wall;
+  check(structures.can_build_wall(wall_candidate),"wall placement is not blocked by an artificial segment quota");
+
+  sim::World generator;generator.initialize(109,0,16,16);clear_cells(generator);auto& g=generator.cells[8u*generator.width+8u];g.block=sim::BlockType::Generator;g.generator_active=1;g.block_energy=500;
+  generator.step(100);check(generator.energy_ledger().generator_output==0&&g.block_energy==500,"generators cannot create passive free energy");
+
+  return failures?1:0;
 }

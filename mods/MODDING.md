@@ -32,4 +32,4 @@ extern "C" sim::Mod* sim_create_mod_v1();
 extern "C" void sim_destroy_mod_v1(sim::Mod*);
 ```
 
-The sample `mods/neat_brain` implements this observation/action surface and is built as a native module by the top-level CMake project.
+The sample `mods/recurrent_brain` implements this observation/action surface and is built as a native module by the top-level CMake project.

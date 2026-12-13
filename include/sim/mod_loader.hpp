@@ -35,7 +35,7 @@ public:
     // Extra directories searched for a manifest's `library` file.
     void add_library_path(const std::filesystem::path& path);
     // Optional: manifests with these ids are discovered but never instantiated.
-    // The CLI uses this to keep the opt-in neat_brain mod out of the default
+    // The CLI uses this to keep the opt-in recurrent-brain mod out of the default
     // load order (and therefore out of the default state hash).
     void skip_id(std::string id);
 

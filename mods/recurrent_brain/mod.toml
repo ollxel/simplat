@@ -1,0 +1,7 @@
+id = "sim.recurrent_brain"
+version = "1.0.0"
+api_version = 1
+library = "recurrent_brain"
+load_priority = 300
+dependencies = []
+description = "Compact recurrent controllers with energy-priced connections and Gaussian mutations on reproduction (opt-in: --brain)."

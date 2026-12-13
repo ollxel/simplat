@@ -97,7 +97,7 @@ void run_view(World& world) {
         while(!input.empty()&&input.front()==' ')input.remove_prefix(1);const size_t split=input.find(' ');const std::string_view op=input.substr(0,split);std::string_view arg=split==input.npos?std::string_view{}:input.substr(split+1);
         uint32_t count=0;
         if(op=="help"){
-            std::ostringstream s;s<<"Controls\n  p or Space pause/resume; n advances one tick\n  arrows or HJKL move the inspection cursor\n  WASD pans; + / - magnifies cells; [ / ] selects 1x..32x speed\n  : enters a command; q returns to the CLI\n\nCommands\n  step [N] | run [N] | pause | resume | status | map\n  inspect ID | story [N] | neat | log [N] | save PATH | load PATH | quit\n";show_page("simplat swarm controls",s);return;
+            std::ostringstream s;s<<"Controls\n  p or Space pause/resume; n advances one tick\n  arrows or HJKL move the inspection cursor\n  WASD pans; + / - magnifies cells; [ / ] selects 1x..32x speed\n  : enters a command; q returns to the CLI\n\nCommands\n  step [N] | run [N] | pause | resume | status | map\n  inspect ID | story [N] | brain | log [N] | save PATH | load PATH | quit\n";show_page("simplat swarm controls",s);return;
         }
         if(op=="quit"||op=="q"){exit_requested=1;return;}
         if(op=="pause"){paused=true;run_remaining=0;notice="Paused.";return;}
@@ -114,7 +114,7 @@ void run_view(World& world) {
             count=op=="story"?10:20;if(!arg.empty()&&!parse_count(arg,count)){notice="Expected a non-negative line/year count.";return;}
             std::ostringstream s;if(op=="story")render_story(world,s,count);else render_chronicle(world,s,count);show_page(op,s);return;
         }
-        if(op=="neat"){std::ostringstream s;world.log_mods(s);show_page("NEAT diagnostics",s);return;}
+        if(op=="brain"){std::ostringstream s;world.log_mods(s);show_page("recurrent brain diagnostics",s);return;}
         if(op=="inspect"){
             if(!parse_count(arg,count)){notice="Usage: inspect ID";return;}std::ostringstream s;inspect_agent(world,count,s);show_page("agent inspection",s);return;
         }
@@ -148,7 +148,7 @@ void run_view(World& world) {
         }else{
             std::fill(agent_at.begin(),agent_at.end(),invalid_id);
             for(Id id=0;id<world.alive.size();++id)if(world.alive[id]&&world.inside(world.pos_x[id],world.pos_y[id]))agent_at[size_t(world.pos_y[id])*world.width+size_t(world.pos_x[id])]=id;
-            std::ostringstream status;status<<"simplat SWARM  tick="<<world.tick<<"  pop="<<world.living_count()<<'/'<<world.carrying_capacity()<<"  seed="<<world.seed<<"  ";
+            std::ostringstream status;status<<"simplat SWARM  tick="<<world.tick<<"  pop="<<world.living_count()<<"/"<<world.agent_capacity()<<"  seed="<<world.seed<<"  ";
             status<<(paused?"PAUSED":"RUNNING")<<" speed="<<speed_levels[speed_index]<<"x  zoom="<<tile_scale<<"x  view="<<view_w<<'x'<<view_h<<"  camera=("<<camera_x<<','<<camera_y<<')';
             frame+="\033[1;33m";append_clipped(frame,status.str(),screen_w);frame+="\033[0m\n";
             for(int y=0;y<view_h;++y){int previous_color=-1;for(int x=0;x<view_w;++x){const int wx=camera_x+x,wy=camera_y+y;char tile[3]={' ',' ',' '};int fg=250,bg=236;bool selected=wx==selected_x&&wy==selected_y;

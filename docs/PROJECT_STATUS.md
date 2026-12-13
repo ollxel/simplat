@@ -2,93 +2,55 @@
 
 Last reviewed: 2026-12-13
 
-## Current implementation
+## Current architecture
 
-`simplat` is a deterministic C++20 artificial-life simulation on a two-dimensional
-grid. The engine uses row-major cells, fixed-capacity structure-of-arrays agent
-storage, preallocated tick buffers, and a 131,072-entry event ring.
+`simplat` is a deterministic C++20 artificial-life grid simulation. Cells are row-major; agent state is stored in fixed-size SoA arrays. A sorted, pre-reserved live-slot index means tick traversal scales with living population rather than scanning unused SoA headroom. The occupancy map and shuffled action-order buffer are preallocated. `spawn()` inserts the newborn into occupancy immediately, while the copied per-tick action order prevents a newborn from acting before its first full tick. A hash-driven Fisher–Yates permutation resolves conflicts without persistent low-ID priority.
 
-The optional `mods/neat_brain` module supplies agent decisions and evolves
-bounded neural-network genomes. Its current limits are 64 nodes and 192
-connections per genome. The CLI provides inspection, event/story diagnostics,
-NEAT diagnostics, batch runs, parameter sweeps, and snapshots.
+The optional `mods/recurrent_brain` module is a compact fixed-topology recurrent neural controller, not NEAT. It has 28 sensory inputs, 8 recurrent hidden floats, and 8 outputs (four moves, harvest, attack, share, idle), with 352 possible weighted connections. Enabled non-negligible connections cost 0.002 energy per controller tick; fractional compute cost is carried per agent. Successful offspring inherit parental weights and receive deterministic Gaussian mutations. There are no species, compatibility thresholds, global fitness scores, champion retention, generational wipes, hand-authored action bonuses, or controller-side movement/harvest overrides.
 
-The interactive viewport is a full-color ANSI terminal interface built on
-POSIX terminal APIs; it is not an SFML window. It supports pan, zoom, pause,
-single stepping, speed control, inspection, and returning to the CLI.
+The engine checks each individual's actual energy after action costs. At the 2,400-energy default threshold, the parent automatically escrows half its current energy through gestation; a newborn receives that energy only when it is placed. This is an individual life-cycle transition, not a neural reward or population-wide quota. Zero-output brains have no action stream and go extinct under normal upkeep; the random-weight ablation creates new independent random descendants rather than inheriting the parent's successful weights.
 
-## Persistence and compatibility
+Harvesting is restricted to the current tile or one cardinal neighbor, and natural regrowth defaults to 64 ticks. Movement costs energy; failed non-idle actions accrue 0.25 energy per attempt in a persisted per-agent fractional accumulator, debiting one whole unit after four failures. Clan IDs remain inherited lineage/display labels only: they are not controller inputs and grant no attack immunity, special sharing, or metabolism discount. Passive generator output is zero by default; structure map-area and spacing quotas are removed. The recurrent action set currently parks construction, transfer and breaking until their real energy economics can be demonstrated.
 
-Snapshots use the `SIMPLAT2D 9` format. The loader retains compatibility with
-versions 1 through 8 and validates world dimensions, simulation parameters,
-cell data, event log (including event-time clan ownership in v9), and registered
-mod state. The NEAT module writes `NEAT9` state with 32 recent visited cells; it
-can still read `NEAT6`, `NEAT7`, and `NEAT8` states.
+## Persistence and diagnostics
 
-## Build and verification
+World snapshots use `SIMPLAT2D 14`; readers retain compatibility with versions 1–13. The obsolete rolling ecology window and population-cap marker no longer exist in current world state. Snapshot state includes the energy ledger, pending child-energy escrow, fractional failed-action remainder, event history and module data. The recurrent controller snapshot tag is `RNN4` and stores weights, recurrent floats, enabled-edge mask, compute remainder, last action/result and counters. Each agent's fractional failed-action remainder is stored in the `SIMPLAT2D 14` row and participates in the state hash.
+
+`--forensics` and `--forensics-ticks N` capture the event/action timeline and reconcile opening energy, sources, sinks and closing stocks. `--trace-agent ID` selects an individual trace; `--trace-limit N` bounds its output. The event ring is expanded before a forensic run, never during `tick()`. The CLI ecology sweep ranks only final living population, then the energy retained by living agents; it does not reward particular action counts.
+
+## Web security
+
+The React/Vite Observatory is served by the C++ process on loopback. `Host` must be a permitted loopback authority and POST `Origin` must exactly match it. `/api/command` rejects arbitrary `save PATH` and `load PATH`; snapshot controls use a fixed filename. `step` and `run` are strictly parsed and capped at 32 ticks per request. Request sizes and receive/send timeouts are bounded.
+
+## Verification
+
+Release build command:
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+cmake -S . -B /tmp/simplat-principles-build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build /tmp/simplat-principles-build --parallel 4
+ctest --test-dir /tmp/simplat-principles-build --output-on-failure
 ```
 
-The top-level CMake project currently registers two tests:
-`simplat_smoke` and `simplat_neat_test`. `simplat_bench` is a separate benchmark
-executable and is not registered as a CTest test.
+All three CTest cases passed in the final Release run:
 
-## Repository conventions
+- `simplat_smoke`: deterministic action arbitration, local-only harvesting, paid invalid actions, non-kin sharing, equal combat rules across lineage labels, energy-funded birth, immediate newborn occupancy, quota-free placement and no passive generator printing.
+- `simplat_recurrent_test`: inherited Gaussian mutation, independent random offspring, recurrent-state persistence, deterministic replay, explicit compute/failure energy billing, zero allocations during tick, zero-output extinction, and paired evolved-vs-random ablation.
+- `simplat_web_security_test`: exact loopback Host/Origin checks and bounded decimal run/step arguments.
 
-- Keep generated CMake output in ignored `build/` or `build-*` directories.
-- Keep standalone development utilities in `tools/`.
-- Keep architecture and project-state documentation in `docs/`.
-- Keep generated Patroll dialogue batches under `data/patroll/generated/`;
-  these are local outputs and are intentionally excluded from Git.
-- Preserve the font's license notice if the vendored font asset is reused.
+### Paired recurrent ablation
 
+The acceptance fixture uses 48 founders on a 96×96 world, 8-tick natural regeneration, 8-tick baseline metabolism, a 2,400-energy division threshold, and a 4,000-tick horizon. It compares inherited-plus-mutated descendants against independently randomized descendants under identical parameters and each of eight matched seeds (1–8). Current Release totals:
 
-## Observation modes and recent simulation behavior
+| Metric | Inherited + mutated | Independent random |
+|---|---:|---:|
+| Living agents summed over 8 seeds | 390 | 112 |
+| Live-agent energy summed over 8 seeds | 568,941 | 91,221 |
+| Birth energy issued summed over 8 seeds | 642,931 | 201,542 |
+Each metric was won by the inherited/mutated controller in 5 of the 8 matched comparisons. Acceptance requires at least five paired wins in both population and energy, plus at least a 1.5× aggregate advantage in each metric. The measured ratios were approximately 3.48× for living population and 6.24× for live-agent energy. The zero-output control on the default scarce configuration (seed 17, 24 agents, 64×64, 6,000 ticks) reaches extinction with zero harvested energy and no birth energy issued. The default 64×64, 24-founder world is nevertheless still fragile: at 10,000 ticks, seeds 17/42/91 retained 1/0/0 agents respectively. A higher-density demo run (600 founders, 120×120, seed 42) retained 5 agents at 5,000 ticks. All these ledgers reconciled to zero residual with no dropped events. The paired ablation demonstrates an evolved-vs-random selection signal in a controlled, resource-regenerating fixture; it does not yet demonstrate reliable persistence in the default ecology.
 
-The executable supports the interactive CLI (`--cli`, also the default), terminal viewport (`--tui` / `--gui`), batch runs (`--batch N`), and the local React/Vite browser observatory (`--web [PORT]`). CMake builds the React production assets with npm and the same C++ process serves them from loopback. `GET /api/frame` is a compact binary world stream; selected-agent detail and NEAT parentage are queried on demand through `/api/inspect`. The C++ engine remains the only simulation source of truth.
+The Release benchmark measured 0.2251–0.2285 ms/tick for 5,000 agents over 2,000 ticks, with identical replay hashes. A separate Release build with `-Wall -Wextra -Wpedantic -Werror=misleading-indentation` completed with no warnings. This benchmark uses the engine without the optional brain module. Web production assets compiled through CMake; the HTTP API was also manually smoke-tested with same-origin, missing/mismatched Origin, invalid Host, over-budget run and blocked save-path requests. No automated browser interaction test was run.
 
-NEAT movement avoids immediate backtracking and uses deterministic nutrient-aware exploration when repeated idling or critically low energy would otherwise stall an agent. The module also performs a rare, seed/tick-keyed 1-in-8,192 cosmic-neutrino trial that can perturb one connection weight by at most 0.02. The event is included in chronicle snapshots and the state hash. Existing per-tick allocation tests now include the cosmic perturbation path.
+## Remaining work
 
-
-The Web client keeps the Canvas field in the foreground and exposes selected-agent genome/lineage detail only in a contextual side inspector. Frame polling is decoupled from React text-state updates, and tile sprites are cached. It mirrors TUI shortcuts for pause, step, speed, pan, selection, zoom, and the `:` command bar.
-
-Battery and generator construction now has map-area quotas and Manhattan spacing. A 2,400-tick regression verifies the bounded number of structures in a 64×64 NEAT run.
-
-
-## Ecological forensics and economic tuning
-
-`--forensics` (10,000 ticks), `--forensics-ticks N`, `--trace-agent ID`, and `--trace-limit N` emit a structured energy ledger and causal timeline. Forensic mode pre-reserves its larger chronicle before stepping; it reports natural/generator inflow, metabolism and action costs, reproduction/death accounting, storage transfers, exact build and birth agents, event-time genome fingerprints, NEAT lineage creation/extinction, founder ancestry, actor leaders, and individual action traces. The world records a rolling 512-tick source/burn/population window in fixed-size storage so adaptive carrying capacity tracks recent economics without tick-time allocations. Snapshot format `SIMPLAT2D 9` preserves that window, event-time clan ownership, and its state hash.
-
-The default 64×64 ecology was made less nutrient-saturated: the natural regeneration interval is 32 ticks and starting terrain nutrient stocks are one quarter of their former values. Generators output 8 energy/tick and up to four can be built on a 64×64 map; low-reserve NEAT agents draw from adjacent batteries/generators before distant foraging. Founder clans begin in separated resource-aware patches on sufficiently spacious maps. Clanmates retain a partial alternating-cycle upkeep discount, can share energy, and provide defensive interposition. NEAT now uses a 32-successful-move recent-visit memory, repeated-failure/revisit penalties, and a bounded radius-8 BFS frontier escape when movement stagnates. Wall construction is evaluated against nearby resources/assets, allies, and enemies; a safety check prevents closing a nearby agent's last escape route, while walls reduce damage to adjacent defenders. Fitness credits wall/battery/generator investments and sharing relative to their energy costs. Compatibility threshold 0.9 and species-local reproduction preserve multiple active species, with explicit lineage extinction records. The browser map has fixed `100vw × 100vh` edge-to-edge framing and a fit camera that can zoom below 1 px per cell; the HUD floats above the field and the inspector opens on click.
-
-
-### Previous 10,000-tick ecology comparison (pre-colony changes; 64×64, 24 founders, NEAT)
-
-| Seed | Live / safe rolling limit | First limit tick | Active / total generators | Natural regen | Generator output | Generator share of new energy | Active species | Dominant parent-A founder |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 17 | 58 / 44 | 440 | 4 / 4 | 496,934 | 41,303 | 7.7% | 8 | 6 (50 descendants) |
-| 42 | 71 / 59 | 512 | 3 / 4 | 593,426 | 68,433 | 10.3% | 5 | 8 (53 descendants) |
-| 91 | 75 / 72 | 456 | 3 / 4 | 676,635 | 108,594 | 13.8% | 10 | 6 (22 descendants) |
-
-Every run reconciled the cumulative ledger to a zero energy residual and had no dropped forensic events. Battery transfers were substantial in all three worlds (seed 17: 135,693 deposited / 132,053 drawn; seed 42: 90,097 / 68,728; seed 91: 184,349 / 175,376). Generator draw was likewise material (21,303; 56,704; 98,762). The safe limit is an 85%-margin birth gate, not a population-culling rule; a population that was already larger can persist above the displayed rolling limit while deaths reduce it. Species-level behavior diverged, but clan dominance remained seed-dependent (seed 17 had a strongly dominant clan); multi-species dynamics are verified, universal stable clan balance is not claimed.
-
-On seed 17 the first generator contribution was made by agent 4 at tick 0 and completed at tick 61 (event-time genome hash `0xe86b1954abf38cb2`); the first battery was built by agent 5 at tick 0. The dominant surviving parent-A ancestry chain traces to founder 6. The main behavior leaders at tick 10,000 were agent 22 for harvesting, 27 for sharing, 10 for attacks, and 4 for generator withdrawal. NEAT reached generation 28 with 5–10 active species across the three seeds; 14–17 species lineages went extinct during turnover.
-
-
-## Colonial behavior follow-up (December 13, 2026)
-
-The later run below includes compact founder colonies, a 32-move visit ring and frontier escape, durable-investment/share fitness, safer wall placement, wall/ally defensive cover, event-time clan provenance, and per-life actor trace accounting. It supersedes the earlier table for behavior comparisons; the earlier values remain above as a historical pre-colony baseline.
-
-| Seed | Live / rolling birth limit | Live clans at 10k | Active NEAT species | Completed wall segments | Last-100 trace revisits (32-cell window) | A–B–A returns | Share intents | Ledger residual / dropped events |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 17 | 68 / 51 | 1 | 7 | 12 | 1 | 0 | 6,490 | 0 / 0 |
-| 42 | 97 / 86 | 2 (3, 94) | 6 | 14 | 0 | 0 | 8,488 | 0 / 0 |
-| 91 | 124 / 85 | 1 | 5 | 18 | 0 | 0 | 8,025 | 0 / 0 |
-
-Walls are no longer an unused output: all three seeds reached the map's quota of eight extant wall cells, with 12–18 completed wall-build events over the run (multiple build attempts can replace or destroy segments). The NEAT action histograms reported 21, 48, and 101 `build_wall` decisions for seeds 17, 42, and 91 respectively. All three retained 5–7 active species. Seed 42 retained two founder clans, while seeds 17 and 91 still converged to one; the largest seed-42 clan accounts for most of its population. Clan balance is therefore demonstrably seed-dependent and remains an open ecological tuning problem. The revisit/A–B–A figures describe the current living trace leader's last 100 actions, not a global count across every agent and tick. Each run had zero dropped chronicle events and an exactly reconciled energy ledger.
-
-A separate 5,000-tick `--batch` regression on seed 17 ended at population 69 (safe rolling limit 53), with eight walls, eight batteries and four active generators; eight species were represented in the diagnostic output. A one-trial, 1,800-tick `--sweep` completed across parameter combinations; its top-ranked row scored 92.13 and explored 14/14 action types, including wall construction, sharing, and attacks. Two independent 2,500-tick forensic executions with an individual trace produced byte-identical output.
+The controller has not regained wall, battery, generator, transfer or break outputs. Those should return only when they demonstrate energy-balanced utility in a separate ablation, without quotas or scripted incentives. The eight-seed acceptance panel is a useful gate, not proof of global optimality; widen it when changing mutation rates, compute price, sensor topology or ecology.
