@@ -26,12 +26,14 @@ int main(){
   sim::World world;world.initialize(123,6,24,24);sim::neat::NeatBrainMod mod;world.add_mod(mod);
   std::ostringstream initial_diagnostics;mod.log_summary(initial_diagnostics);
   check(initial_diagnostics.str().find("alive=6")!=std::string::npos,"NEAT diagnostics report the initialized live population before the first tick");
-  allocation_count=0;count_allocations=true;world.step(361);mod.on_birth(world,6,0,1);count_allocations=false;
-  check(allocation_count==0,"NEAT action selection, inheritance, and scheduled evolution allocate nothing during ticks");
-  check(mod.generation()>=2&&mod.species_count()>0,"population speciation and periodic selection run");
+  world.enable_forensic_capture(361);allocation_count=0;count_allocations=true;world.step(361);mod.on_birth(world,6,0,1);count_allocations=false;
+  check(allocation_count==0,"NEAT action selection, inheritance, scheduled evolution, and forensic action capture allocate nothing during ticks");
+  size_t captured_actions=0;for(size_t i=0;i<world.chronicle.size();++i)if(world.chronicle.at(i).type==sim::EventType::AgentAction)++captured_actions;
+  check(captured_actions>0,"forensic capture records the individual action stream");
+  check(mod.generation()>=2&&mod.species_count()>1,"population speciation preserves multiple active lineages");
   std::ostringstream details;mod.inspect_agent(world,0,details);check(details.str().find("brain_action=")!=std::string::npos,"inspection reports selected behavior and genome");
   check(details.str().find("clan=")!=std::string::npos,"inspection reports the agent clan");
-  std::ostringstream diagnostics;mod.log_summary(diagnostics);check(diagnostics.str().find("share=")!=std::string::npos&&diagnostics.str().find("divide=")!=std::string::npos,"diagnostics report the streamlined action set");
+  std::ostringstream diagnostics;mod.log_summary(diagnostics);check(diagnostics.str().find("share=")!=std::string::npos&&diagnostics.str().find("divide=")!=std::string::npos,"diagnostics report the streamlined action set");check(diagnostics.str().find("species_roles")!=std::string::npos,"NEAT diagnostics include per-species behavior roles");
   std::ostringstream state;mod.save_state(state);sim::neat::NeatBrainMod restored;sim::World second;second.initialize(123,6,24,24);second.add_mod(restored);
   std::istringstream saved(state.str());check(restored.load_state(saved),"NEAT population snapshot state loads into preallocated storage");
   check(restored.state_hash()==mod.state_hash(),"snapshot restoration preserves NEAT state hash");
@@ -57,6 +59,6 @@ int main(){
   sim::World long_run;long_run.initialize(91,24,64,64);sim::neat::NeatBrainMod long_brain;long_run.add_mod(long_brain);long_run.step(2400);
   check(long_run.battery_structure_count()<=long_run.battery_structure_limit(),"long-run battery count stays under its map-scaled cap");
   check(long_run.generator_structure_count()<=long_run.generator_structure_limit(),"long-run generator count stays under its map-scaled cap");
-  check(long_run.battery_structure_count()==8&&long_run.generator_structure_count()==1,"2,400-tick test population builds a small set of separated structure landmarks");
+  check(long_run.battery_structure_count()==long_run.battery_structure_limit()&&long_run.generator_structure_count()>=1&&long_run.generator_structure_count()<=long_run.generator_structure_limit(),"2,400-tick test population builds map-limited separated battery and generator landmarks");
   return failures?1:0;
 }

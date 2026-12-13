@@ -31,13 +31,13 @@ struct Cell {
   uint32_t block_energy{};
 };
 struct SimulationParameters {
-  uint16_t nutrient_regen_period{8};
+  uint16_t nutrient_regen_period{32};
   uint16_t base_metabolism_period{2};
   uint16_t birth_energy_cost{600};
   uint16_t wall_build_cost{120};
   uint16_t battery_build_cost{500};
   uint16_t generator_build_cost{800};
-  uint16_t generator_output_per_tick{2};
+  uint16_t generator_output_per_tick{8};
   uint16_t generator_contribution{400};
   uint16_t build_cooldown_ticks{60};
   uint16_t birth_cooldown_ticks{360};
@@ -47,8 +47,22 @@ struct SimulationParameters {
   uint16_t generator_capacity{5000};
   uint16_t wall_hp{200};
 };
+
+struct EnergyLedger {
+  uint64_t initial_agent_energy{}, initial_nutrient_energy{}, agent_ticks{}, observed_ticks{};
+  uint64_t natural_regen{}, generator_output{};
+  uint64_t metabolism_spent{}, idle_metabolism_spent{}, active_metabolism_spent{};
+  uint64_t movement_spent{}, attack_spent{}, attack_loot_transferred{}, break_spent{}, structure_energy_dissipated{};
+  uint64_t wall_build_spent{}, battery_build_spent{}, generator_build_spent{};
+  uint64_t reproduction_cost{}, birth_energy_issued{}, failed_birth_energy{};
+  uint64_t death_energy_returned{}, death_energy_lost{};
+  uint64_t harvested{}, shared{}, battery_deposited{}, battery_withdrawn{}, generator_withdrawn{};
+  uint64_t moves{}, harvest_actions{}, attacks{}, shares{}, divisions{}, builds{}, transfers{}, breaks{};
+  uint64_t successful_actions{}, failed_actions{}, idle_actions{};
+  std::array<uint64_t,9> action_counts{};
+};
 enum class Action : uint8_t { None, Move, Harvest, Attack, Share, Divide, Build, Transfer, Break };
-enum class EventType : uint16_t { Harvest=1, Move, Transfer, Build, Break, Attack, Birth, Death, ModError, Kill, GeneratorCompleted, BatteryBreached, EnergyMilestone, GeneratorDeposit, Share, WallBuilt, BatteryBuilt, GeneratorContribution, CosmicNeutrino };
+enum class EventType : uint16_t { Harvest=1, Move, Transfer, Build, Break, Attack, Birth, Death, ModError, Kill, GeneratorCompleted, BatteryBreached, EnergyMilestone, GeneratorDeposit, Share, WallBuilt, BatteryBuilt, GeneratorContribution, CosmicNeutrino, NeatGeneration, AgentAction, SpeciesCreated, SpeciesExtinction, GenomeFingerprintLow, GenomeFingerprintHigh, EnergyFlow };
 struct Event { uint64_t tick{}; EventType type{}; Id actor{invalid_id}, subject{invalid_id}; uint32_t cell{}; int32_t value{}; };
 
 class EventLog {
@@ -56,6 +70,8 @@ public:
   explicit EventLog(size_t capacity=default_event_capacity);
   void push(Event event) noexcept;
   size_t size() const noexcept { return size_; }
+  size_t capacity() const noexcept { return capacity_; }
+  void grow(size_t capacity);
   const Event& at(size_t oldest_first) const noexcept;
   uint64_t dropped() const noexcept { return dropped_; }
   void restore(const Event* events,size_t count,uint64_t dropped) noexcept;
@@ -115,8 +131,12 @@ public:
   bool can_build_structure(BlockType type,uint32_t target) const noexcept;
   uint32_t battery_structure_count() const noexcept { return battery_structures_; }
   uint32_t generator_structure_count() const noexcept { return generator_structures_; }
+  uint16_t ecology_window_ticks() const noexcept { return ecology_window_count_; }
+  const EnergyLedger& energy_ledger() const noexcept { return energy_ledger_; }
+  uint64_t first_population_cap_tick() const noexcept { return first_population_cap_tick_; }
+  void enable_forensic_capture(uint64_t ticks);
   uint32_t battery_structure_limit() const noexcept { return uint32_t(std::max<size_t>(2,cells.size()/512)); }
-  uint32_t generator_structure_limit() const noexcept { return uint32_t(std::max<size_t>(1,cells.size()/4096)); }
+  uint32_t generator_structure_limit() const noexcept { return uint32_t(std::max<size_t>(2,cells.size()/1024)); }
 private:
   std::vector<Mod*> mods_;
   std::vector<std::string> components_, actions_, mod_errors_;
@@ -130,6 +150,16 @@ private:
   uint32_t battery_structures_{};
   uint32_t generator_structures_{};
   uint32_t living_agents_{};
+  EnergyLedger energy_ledger_{};
+  uint64_t first_population_cap_tick_{UINT64_MAX};
+  bool forensic_capture_{};
+  static constexpr size_t ecology_window_size_ = 512;
+  std::array<uint64_t,ecology_window_size_> ecology_source_samples_{};
+  std::array<int64_t,ecology_window_size_> ecology_burn_samples_{};
+  std::array<uint32_t,ecology_window_size_> ecology_population_samples_{};
+  uint64_t ecology_window_sources_{}, ecology_window_agent_ticks_{};
+  int64_t ecology_window_burn_{};
+  uint16_t ecology_window_cursor_{}, ecology_window_count_{};
   Cell invalid_cell_{};
   bool occupancy_ready_{};
   void tick_once() noexcept;

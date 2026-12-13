@@ -17,7 +17,7 @@ inline constexpr size_t behavior_count = 14; // final diagnostic bucket is impli
 inline constexpr uint32_t bias_node = uint32_t(input_count);
 inline constexpr uint32_t first_output_node = bias_node + 1;
 inline constexpr uint32_t first_hidden_node = first_output_node + uint32_t(output_count);
-inline constexpr float compatibility_threshold = 3.0f;
+inline constexpr float compatibility_threshold = 1.3f;
 inline constexpr uint64_t evolution_period = 360;
 inline constexpr size_t max_genome_nodes = 64;
 inline constexpr size_t max_genome_connections = 192;
@@ -70,6 +70,7 @@ public:
     void on_register(ModRegistrar& registrar) override;
     void on_attach(World& world, uint32_t count) override;
     void on_tick(World& world, uint64_t tick) override;
+    void on_event(World& world,const Event& event) override;
     bool on_agent_tick(World& world, uint32_t agent, const AgentView& view, ActionIntent& intent) override;
     void on_death(World& world, uint32_t agent) override;
     void on_birth(World& world, uint32_t child, uint32_t parent_a, uint32_t parent_b) override;
@@ -84,7 +85,7 @@ public:
     bool enabled() const noexcept { return enabled_; }
     size_t population() const noexcept { return genomes_.size(); }
     const Genome& genome(uint32_t agent) const { return genomes_[agent]; }
-    size_t species_count() const noexcept { return species_next_ > 1 ? species_next_ - 1 : 0; }
+    size_t species_count() const noexcept { return active_species_count_; }
     uint32_t generation() const noexcept { return generation_; }
 
 private:
@@ -109,11 +110,14 @@ private:
     std::vector<uint32_t> action_histograms_;
     std::vector<uint32_t> active_ids_,representative_ids_;
     std::vector<uint32_t> species_sizes_;
+    std::vector<uint32_t> species_group_of_,species_members_,species_offsets_,species_cursor_;
+    std::vector<uint32_t> cluster_species_ids_,previous_species_ids_,previous_species_representatives_;
     std::vector<Genome> offspring_;
     std::array<uint64_t, behavior_count> action_counts_{};
     uint32_t next_node_{first_hidden_node};
     uint32_t next_innovation_{4096};
     uint32_t species_next_{1};
+    uint32_t next_species_lineage_{1},active_species_count_{};
     uint32_t generation_{1};
     bool enabled_{};
 };
