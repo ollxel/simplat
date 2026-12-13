@@ -34,7 +34,7 @@ struct SimulationParameters {
   uint16_t nutrient_regen_period{32};
   uint16_t base_metabolism_period{2};
   uint16_t birth_energy_cost{600};
-  uint16_t wall_build_cost{120};
+  uint16_t wall_build_cost{220};
   uint16_t battery_build_cost{500};
   uint16_t generator_build_cost{800};
   uint16_t generator_output_per_tick{8};
@@ -63,7 +63,7 @@ struct EnergyLedger {
 };
 enum class Action : uint8_t { None, Move, Harvest, Attack, Share, Divide, Build, Transfer, Break };
 enum class EventType : uint16_t { Harvest=1, Move, Transfer, Build, Break, Attack, Birth, Death, ModError, Kill, GeneratorCompleted, BatteryBreached, EnergyMilestone, GeneratorDeposit, Share, WallBuilt, BatteryBuilt, GeneratorContribution, CosmicNeutrino, NeatGeneration, AgentAction, SpeciesCreated, SpeciesExtinction, GenomeFingerprintLow, GenomeFingerprintHigh, EnergyFlow };
-struct Event { uint64_t tick{}; EventType type{}; Id actor{invalid_id}, subject{invalid_id}; uint32_t cell{}; int32_t value{}; };
+struct Event { uint64_t tick{}; EventType type{}; Id actor{invalid_id}, subject{invalid_id}; uint32_t cell{}; int32_t value{}; uint32_t clan{}; };
 
 class EventLog {
 public:
@@ -129,8 +129,11 @@ public:
   void write_web_mods_json(std::ostream& out) const;
   void write_web_agent_json(Id agent,std::ostream& out) const;
   bool can_build_structure(BlockType type,uint32_t target) const noexcept;
+  bool can_build_wall(uint32_t target) const noexcept;
   uint32_t battery_structure_count() const noexcept { return battery_structures_; }
   uint32_t generator_structure_count() const noexcept { return generator_structures_; }
+  uint32_t wall_structure_count() const noexcept { return wall_structures_; }
+  uint32_t wall_structure_limit() const noexcept { return uint32_t(std::max<size_t>(4,cells.size()/512)); }
   uint16_t ecology_window_ticks() const noexcept { return ecology_window_count_; }
   const EnergyLedger& energy_ledger() const noexcept { return energy_ledger_; }
   uint64_t first_population_cap_tick() const noexcept { return first_population_cap_tick_; }
@@ -149,6 +152,7 @@ private:
   uint32_t active_generators_{};
   uint32_t battery_structures_{};
   uint32_t generator_structures_{};
+  uint32_t wall_structures_{};
   uint32_t living_agents_{};
   EnergyLedger energy_ledger_{};
   uint64_t first_population_cap_tick_{UINT64_MAX};

@@ -12,10 +12,10 @@
   --accent: #c0c8a4;
 }
 * { box-sizing: border-box; }
-html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+html, body, #root { margin: 0; width: 100%; min-width: 0; height: 100%; height: 100dvh; overflow: hidden; }
 button, input, select { font: inherit; }
 button { color: inherit; cursor: pointer; }
-.app-shell { position: fixed; inset: 0; display: block; width: 100vw; height: 100vh; min-height: 0; overflow: hidden; background: #111713; }
+.app-shell { position: fixed; inset: 0; display: block; width: 100vw; height: 100vh; height: 100dvh; min-width: 0; min-height: 0; overflow: hidden; background: #111713; }
 .topbar { position: absolute; z-index: 4; top: 14px; left: 14px; right: 14px; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 14px; background: rgba(26, 34, 28, .76); border: 1px solid rgba(224, 225, 209, .14); border-radius: 12px; backdrop-filter: blur(18px); box-shadow: 0 8px 30px rgba(0,0,0,.2); }
 .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .brand-mark { display: grid; place-items: center; width: 27px; height: 27px; color: #252d25; background: #bac3a4; border-radius: 7px; font-size: 15px; font-weight: 800; letter-spacing: -.08em; }
@@ -31,8 +31,8 @@ button { color: inherit; cursor: pointer; }
 .transport.step { min-width: 57px; background: transparent; }
 .rate { display: flex; align-items: center; gap: 7px; margin-left: 9px; color: var(--muted); font-size: 10px; }
 .rate select { padding: 6px 25px 6px 9px; border: 1px solid var(--line); border-radius: 6px; color: #e5e8da; background: #2a332c; font-size: 11px; }
-.field-area { position: absolute; inset: 0; min-height: 0; overflow: hidden; background: #111713; }
-.field-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+.field-area { position: absolute; inset: 0; width: 100vw; height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; background: #111713; }
+.field-canvas { position: absolute; inset: 0; display: block; width: 100vw; height: 100vh; height: 100dvh; max-width: 100%; cursor: crosshair; touch-action: none; }
 .field-caption { position: absolute; top: 78px; left: 22px; display: flex; gap: 12px; align-items: baseline; color: #c5cabb; font-size: 9px; font-weight: 650; letter-spacing: .15em; pointer-events: none; }
 .field-caption span + span { color: #899288; font-size: 10px; font-weight: 450; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
 .field-legend { position: absolute; left: 22px; bottom: 70px; padding: 9px 11px; border: 1px solid rgba(224,225,209,.1); border-radius: 8px; background: rgba(26,34,28,.62); backdrop-filter: blur(12px); display: flex; gap: 16px; color: #a7afa3; font-size: 10px; pointer-events: none; }

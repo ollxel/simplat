@@ -35,7 +35,7 @@ Cell& World::cell(int32_t x,int32_t y) noexcept{return inside(x,y)?cells[size_t(
 
 void World::initialize(uint64_t s,uint32_t count,uint16_t w,uint16_t h){
   if(!w||!h||uint64_t(w)*h>100000000ULL||count>max_agents)throw std::invalid_argument("invalid world dimensions or agent count");
-  seed=s;if(weight_seed==UINT64_MAX)weight_seed=s;tick=0;width=w;height=h;cells.assign(size_t(w)*h,Cell{});chronicle.clear();energy_ledger_={};first_population_cap_tick_=UINT64_MAX;forensic_capture_=false;ecology_source_samples_.fill(0);ecology_burn_samples_.fill(0);ecology_population_samples_.fill(0);ecology_window_sources_=ecology_window_agent_ticks_=0;ecology_window_burn_=0;ecology_window_cursor_=ecology_window_count_=0;fertility_mass_=0;active_generators_=0;battery_structures_=generator_structures_=0;living_agents_=count;
+  seed=s;if(weight_seed==UINT64_MAX)weight_seed=s;tick=0;width=w;height=h;cells.assign(size_t(w)*h,Cell{});chronicle.clear();energy_ledger_={};first_population_cap_tick_=UINT64_MAX;forensic_capture_=false;ecology_source_samples_.fill(0);ecology_burn_samples_.fill(0);ecology_population_samples_.fill(0);ecology_window_sources_=ecology_window_agent_ticks_=0;ecology_window_burn_=0;ecology_window_cursor_=ecology_window_count_=0;fertility_mass_=0;active_generators_=0;battery_structures_=generator_structures_=wall_structures_=0;living_agents_=count;
   constexpr uint64_t zone_x_salt=0x9e3779b97f4a7c15ULL,zone_y_salt=0xd1b54a32d192ed03ULL;
   for(uint32_t i=0;i<cells.size();++i){
     Cell& c=cells[i];const uint64_t n=mix64(seed^i);const uint32_t x=i%w,y=i/w;
@@ -62,10 +62,37 @@ void World::initialize(uint64_t s,uint32_t count,uint16_t w,uint16_t h){
   birth_tick.assign(cap,UINT64_MAX);
 #undef ALLOC
   intents_.resize(cap);has_intent_.assign(cap,0);occupancy_.assign(size_t(w)*h,invalid_id);occupancy_ready_=true;configured_initial_agents_=count;
+  const uint32_t clan_count=(count+7u)/8u;
+  const uint32_t colony_columns=clan_count?uint32_t(std::ceil(std::sqrt(double(clan_count)*double(w)/double(h)))):1u;
+  const uint32_t colony_rows=clan_count?(clan_count+colony_columns-1)/colony_columns:1u;
+  const uint32_t colony_spacing=std::min<uint32_t>(uint32_t(w)/std::max(1u,colony_columns),uint32_t(h)/std::max(1u,colony_rows));
+  // Founder clans start as separated, resource-aware seed colonies rather than
+  // unrelated individuals scattered across the map. This establishes local
+  // social context; all subsequent movement, work, sharing and conflict remain
+  // emergent decisions made by the agents' controllers.
+  const bool seed_colonies=count&&uint64_t(count)*5<=cells.size()&&colony_spacing>=6;
   for(uint32_t id=0;id<count;++id){
-    uint64_t n=mix64(seed^uint64_t(id)*0xd1b54a32d192ed03ULL);uint32_t tries=0;int32_t x=0,y=0;
-    do{n=mix64(n+tries++);x=int32_t(n%w);y=int32_t((n>>32)%h);}while((cell(x,y).terrain==Terrain::Water||occupancy_[size_t(y)*w+size_t(x)]!=invalid_id)&&tries<32);
-    if(cell(x,y).terrain==Terrain::Water||occupancy_[size_t(y)*w+size_t(x)]!=invalid_id){bool found=false;const uint32_t start=uint32_t(n%cells.size());for(uint32_t k=0;k<cells.size();++k){const uint32_t ci=(start+k)%uint32_t(cells.size());if(cells[ci].terrain!=Terrain::Water&&occupancy_[ci]==invalid_id){x=int32_t(ci%w);y=int32_t(ci/w);found=true;break;}}if(!found){x=int32_t(n%w);y=int32_t((n>>32)%h);}}
+    uint64_t n=mix64(seed^uint64_t(id)*0xd1b54a32d192ed03ULL);int32_t x=0,y=0;bool placed=false;
+    if(seed_colonies){
+      const uint32_t clan=id/8u,col=clan%colony_columns,row=clan/colony_columns;
+      int32_t cx=int32_t(((2u*col+1u)*uint32_t(w))/(2u*colony_columns));
+      int32_t cy=int32_t(((2u*row+1u)*uint32_t(h))/(2u*colony_rows));
+      cx=std::clamp(cx,2,int32_t(w)-3);cy=std::clamp(cy,2,int32_t(h)-3);
+      // Nudge the colony center toward the best nearby forage pocket without
+      // allowing neighboring clan territories to overlap.
+      int32_t best_x=cx,best_y=cy;int64_t best_score=INT64_MIN;
+      for(int oy=-1;oy<=1;++oy)for(int ox=-1;ox<=1;++ox){const int sx=cx+ox,sy=cy+oy;int64_t score=0;
+        for(int yy=std::max(0,sy-2);yy<=std::min<int32_t>(h-1,sy+2);++yy)for(int xx=std::max(0,sx-2);xx<=std::min<int32_t>(w-1,sx+2);++xx){const Cell& patch=cell(xx,yy);if(patch.terrain!=Terrain::Water)score+=int64_t(patch.fertility)*80+std::min<uint32_t>(patch.energy,1200u)/20u;}
+        if(score>best_score){best_score=score;best_x=sx;best_y=sy;}
+      }
+      std::array<uint32_t,25> candidates{};size_t candidate_count=0;
+      for(int yy=best_y-2;yy<=best_y+2;++yy)for(int xx=best_x-2;xx<=best_x+2;++xx){if(!inside(xx,yy))continue;const uint32_t ci=uint32_t(yy)*w+uint32_t(xx);if(cells[ci].terrain!=Terrain::Water&&!cells[ci].obstacle_hp&&occupancy_[ci]==invalid_id)candidates[candidate_count++]=ci;}
+      if(candidate_count){const size_t start=size_t(n%candidate_count);for(size_t k=0;k<candidate_count;++k){const uint32_t ci=candidates[(start+k)%candidate_count];if(occupancy_[ci]==invalid_id){x=int32_t(ci%w);y=int32_t(ci/w);placed=true;break;}}}
+    }
+    if(!placed){uint32_t tries=0;
+      do{n=mix64(n+tries++);x=int32_t(n%w);y=int32_t((n>>32)%h);}while((cell(x,y).terrain==Terrain::Water||occupancy_[size_t(y)*w+size_t(x)]!=invalid_id)&&tries<32);
+      if(cell(x,y).terrain==Terrain::Water||occupancy_[size_t(y)*w+size_t(x)]!=invalid_id){bool found=false;const uint32_t start=uint32_t(n%cells.size());for(uint32_t k=0;k<cells.size();++k){const uint32_t ci=(start+k)%uint32_t(cells.size());if(cells[ci].terrain!=Terrain::Water&&!cells[ci].obstacle_hp&&occupancy_[ci]==invalid_id){x=int32_t(ci%w);y=int32_t(ci/w);found=true;break;}}if(!found){x=int32_t(n%w);y=int32_t((n>>32)%h);}}
+    }
     pos_x[id]=x;pos_y[id]=y;max_energy[id]=3000;energy[id]=2100;hp[id]=max_hp[id];sex[id]=uint8_t(n>>9)&1;alive[id]=1;clan_id[id]=id/8+1;occupancy_[size_t(y)*w+size_t(x)]=id;
   }
   occupancy_ready_=false;
@@ -134,10 +161,34 @@ void World::add_mod(Mod& m){
 }
 bool World::register_component(std::string_view s){components_.emplace_back(s);return true;}
 bool World::register_action(std::string_view s,ActionCallback c){actions_.emplace_back(s);action_callbacks_.push_back(std::move(c));return true;}
-void World::record(Event event) noexcept{chronicle.push(event);for(Mod* m:mods_)try{m->on_event(*this,event);}catch(...) {}}
+void World::record(Event event) noexcept{if(!event.clan&&event.actor<clan_id.size())event.clan=clan_id[event.actor];chronicle.push(event);for(Mod* m:mods_)try{m->on_event(*this,event);}catch(...) {}}
 void World::inspect_mods(Id id,std::ostream& out) const{for(Mod* m:mods_){out<<"mod "<<m->name()<<' ';m->inspect_agent(*this,id,out);out<<'\n';}}
 void World::log_mods(std::ostream& out) const{for(Mod* m:mods_)m->log_summary(out);}
 void World::write_web_agent_json(Id agent,std::ostream& out) const{out << '{';bool first=true;for(Mod* m:mods_){if(!first)out<<',';first=false;out<<'\"'<<m->name()<<"\":";m->write_web_agent_json(*this,agent,out);}out << '}';}
+bool World::can_build_wall(uint32_t target) const noexcept{
+  if(target>=cells.size()||wall_structures_>=wall_structure_limit())return false;
+  const Cell& candidate=cells[target];if(candidate.block!=BlockType::Empty||candidate.terrain==Terrain::Water||candidate.obstacle_hp)return false;
+  const int cx=int(target%width),cy=int(target/width);uint32_t local=0;
+  for(int y=std::max(0,cy-5);y<=std::min<int>(height-1,cy+5);++y)
+    for(int x=std::max(0,cx-5);x<=std::min<int>(width-1,cx+5);++x)
+      local+=cells[size_t(y)*width+size_t(x)].block==BlockType::Wall;
+  if(local>=6)return false;
+  // A segment may shape a perimeter, but it must never seal the last escape
+  // route of any living agent in its immediate neighborhood.
+  static constexpr int8_t dx[4]={0,1,0,-1},dy[4]={-1,0,1,0};
+  // Occupancy gives a constant-time lookup of the only four agents that can
+  // be directly adjacent to this candidate; avoid a full-population scan for
+  // every possible wall site considered by a builder.
+  for(int side=0;side<4;++side){
+    const int ax=cx+dx[side],ay=cy+dy[side];if(!inside(ax,ay))continue;
+    const Id id=occupancy_[size_t(ay)*width+size_t(ax)];if(id==invalid_id||id>=alive.size()||!alive[id])continue;
+    uint32_t exits=0;
+    for(int d=0;d<4;++d){const int nx=pos_x[id]+dx[d],ny=pos_y[id]+dy[d];if(!inside(nx,ny))continue;const uint32_t ci=uint32_t(ny)*width+uint32_t(nx);const Cell& c=cells[ci];if(ci!=target&&c.terrain!=Terrain::Water&&!c.obstacle_hp&&c.block!=BlockType::Wall&&!cell_occupied(ci))++exits;}
+    if(exits<2)return false;
+  }
+  return true;
+}
+
 bool World::can_build_structure(BlockType type,uint32_t target) const noexcept {
   if(target>=cells.size()||(type!=BlockType::Battery&&type!=BlockType::Generator))return false;
   const Cell& candidate=cells[target];
@@ -201,20 +252,31 @@ void World::tick_once() noexcept{
     if(!custom)switch(action){
       case Action::Move:{const uint32_t packed=uint32_t(in.argument);const uint8_t bx=uint8_t(packed),by=uint8_t(packed>>8);const int dx=bx<128?bx:int(bx)-256,dy=by<128?by:int(by)-256;const int nx=pos_x[id]+(dx>0?1:dx<0?-1:0),ny=pos_y[id]+(dy>0?1:dy<0?-1:0);if((dx==0)^(dy==0)){if(inside(nx,ny)&&cell(nx,ny).terrain!=Terrain::Water&&!cell(nx,ny).obstacle_hp&&cell(nx,ny).block!=BlockType::Wall&&occupancy_[size_t(ny)*width+size_t(nx)]==invalid_id){occupancy_[ci]=invalid_id;pos_x[id]=nx;pos_y[id]=ny;occupancy_[size_t(ny)*width+size_t(nx)]=id;const int32_t before=energy[id];energy[id]=std::max(0,energy[id]-1);energy_ledger_.movement_spent+=uint64_t(std::max(0,before-energy[id]));++energy_ledger_.moves;succeeded=true;}}break;}
       case Action::Harvest:if(in.target<cells.size()){Cell& c=cells[in.target];const int dx=std::abs(int(in.target%width)-pos_x[id]),dy=std::abs(int(in.target/width)-pos_y[id]);if(dx<=perception_radius[id]&&dy<=perception_radius[id]){const uint32_t n=std::min<uint32_t>({c.energy,500u,uint32_t(std::max(0,max_energy[id]-energy[id]))});if(n){const int32_t before=energy[id];c.energy-=n;energy[id]+=int32_t(n);energy_ledger_.harvested+=n;++energy_ledger_.harvest_actions;succeeded=true;if(n>=400||(before<max_energy[id]/4&&energy[id]>=max_energy[id]/4))record({tick,EventType::Harvest,id,invalid_id,in.target,int32_t(n)});}}}break;
-      case Action::Attack:if(adjacent_agent(in.target)&&clan_id[in.target]!=clan_id[id]&&energy[id]>=3){energy[id]-=3;energy_ledger_.attack_spent+=3;++energy_ledger_.attacks;const int32_t damage=std::max(1,strength[id]/2);hp[in.target]-=damage;succeeded=true;record({tick,EventType::Attack,id,in.target,ci,damage});if(hp[in.target]<=0){const int32_t loot=std::max(0,energy[in.target])/2;energy[in.target]-=loot;energy[id]+=loot;energy_ledger_.attack_loot_transferred+=uint64_t(loot);kill(in.target,id);}}break;
+      case Action::Attack:if(adjacent_agent(in.target)&&clan_id[in.target]!=clan_id[id]&&energy[id]>=3){
+        energy[id]-=3;energy_ledger_.attack_spent+=3;++energy_ledger_.attacks;
+        uint32_t cover=0,support=0;static constexpr int8_t cdx[4]={0,1,0,-1},cdy[4]={-1,0,1,0};
+        for(int d=0;d<4;++d)if(cell(pos_x[in.target]+cdx[d],pos_y[in.target]+cdy[d]).block==BlockType::Wall)++cover;
+        for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){if(!dx&&!dy)continue;const int sx=pos_x[in.target]+dx,sy=pos_y[in.target]+dy;if(!inside(sx,sy))continue;const Id ally=occupancy_[size_t(sy)*width+size_t(sx)];if(ally!=invalid_id&&ally!=in.target&&clan_id[ally]==clan_id[in.target])++support;}
+        // Defensive value scales with both architecture and nearby colony members:
+        // walls and local allies each provide one cover tier; combined damage reduction is capped at 50%.
+        const uint32_t protection=std::min<uint32_t>(2,(cover?1u:0u)+(support>=2?1u:0u));
+        const int32_t base_damage=std::max(1,strength[id]/2);const int32_t damage=std::max(1,base_damage*int32_t(4-protection)/4);
+        hp[in.target]-=damage;succeeded=true;record({tick,EventType::Attack,id,in.target,ci,damage});
+        if(hp[in.target]<=0){const int32_t loot=std::max(0,energy[in.target])/4;energy[in.target]-=loot;energy[id]+=loot;energy_ledger_.attack_loot_transferred+=uint64_t(loot);kill(in.target,id);}
+      }break;
       case Action::Share:if(adjacent_agent(in.target)&&clan_id[in.target]==clan_id[id]){const int32_t reserve=std::max(300,max_energy[id]/2);const int32_t surplus=std::max(0,energy[id]-reserve);const int32_t room=std::max(0,max_energy[in.target]-energy[in.target]);const int32_t amount=std::min({150,surplus,room});if(amount){energy[id]-=amount;energy[in.target]+=amount;energy_ledger_.shared+=uint64_t(amount);++energy_ledger_.shares;succeeded=true;record({tick,EventType::Share,id,in.target,ci,amount});}}break;
       case Action::Divide:{const int32_t cost=std::max<int32_t>(1,parameters.birth_energy_cost);if(!gestation_timer[id]&&!birth_cooldown[id]&&living_agents_<carrying_capacity()&&energy[id]>=std::max<int32_t>(1800,cost*3)){energy[id]-=cost;energy_ledger_.reproduction_cost+=uint64_t(cost);++energy_ledger_.divisions;gestation_timer[id]=80;birth_cooldown[id]=std::max<uint16_t>(80,parameters.birth_cooldown_ticks);pending_child_genome_idx[id]=id;repro_flag[id]=1;succeeded=true;}break;}
       case Action::Build:{
         if(build_cooldown[id]||in.target>=cells.size())break;Cell& c=cells[in.target];const int tx=int(in.target%width),ty=int(in.target/width);
         if(std::abs(tx-pos_x[id])+std::abs(ty-pos_y[id])!=1||c.terrain==Terrain::Water||c.obstacle_hp||cell_occupied(in.target))break;
         const BlockType type=BlockType(in.argument);const int32_t reserve=std::max(300,max_energy[id]/4);
-        if(type==BlockType::Wall&&c.block==BlockType::Empty&&energy[id]>=int32_t(parameters.wall_build_cost)+reserve){uint8_t exits=0;static constexpr int8_t dx[4]={0,1,0,-1},dy[4]={-1,0,1,0};for(size_t d=0;d<4;++d){const int x=pos_x[id]+dx[d],y=pos_y[id]+dy[d];if(inside(x,y)){const Cell& near=cell(x,y);if(near.terrain!=Terrain::Water&&!near.obstacle_hp&&near.block!=BlockType::Wall&&uint32_t(y)*width+uint32_t(x)!=in.target)++exits;}}if(exits<2)break;c.block=BlockType::Wall;c.block_hp=std::max<uint16_t>(1,parameters.wall_hp);energy[id]-=parameters.wall_build_cost;energy_ledger_.wall_build_spent+=parameters.wall_build_cost;++energy_ledger_.builds;succeeded=true;record({tick,EventType::WallBuilt,id,invalid_id,in.target,-int32_t(parameters.wall_build_cost)});}
+        if(type==BlockType::Wall&&c.block==BlockType::Empty&&can_build_wall(in.target)&&energy[id]>=int32_t(parameters.wall_build_cost)+reserve){uint8_t exits=0;static constexpr int8_t dx[4]={0,1,0,-1},dy[4]={-1,0,1,0};for(size_t d=0;d<4;++d){const int x=pos_x[id]+dx[d],y=pos_y[id]+dy[d];if(inside(x,y)){const Cell& near=cell(x,y);if(near.terrain!=Terrain::Water&&!near.obstacle_hp&&near.block!=BlockType::Wall&&uint32_t(y)*width+uint32_t(x)!=in.target)++exits;}}if(exits<2)break;c.block=BlockType::Wall;c.block_hp=std::max<uint16_t>(1,parameters.wall_hp);++wall_structures_;energy[id]-=parameters.wall_build_cost;energy_ledger_.wall_build_spent+=parameters.wall_build_cost;++energy_ledger_.builds;succeeded=true;record({tick,EventType::WallBuilt,id,invalid_id,in.target,-int32_t(parameters.wall_build_cost)});}
         else if(type==BlockType::Battery&&c.block==BlockType::Empty&&can_build_structure(type,in.target)&&energy[id]>=int32_t(parameters.battery_build_cost)+reserve){c.block=BlockType::Battery;c.block_hp=160;++battery_structures_;energy[id]-=parameters.battery_build_cost;energy_ledger_.battery_build_spent+=parameters.battery_build_cost;++energy_ledger_.builds;succeeded=true;record({tick,EventType::BatteryBuilt,id,invalid_id,in.target,-int32_t(parameters.battery_build_cost)});}
         else if(type==BlockType::Generator&&can_build_structure(type,in.target)){const uint16_t contribution=std::max<uint16_t>(1,parameters.generator_contribution);const uint16_t remaining=c.generator_progress>=parameters.generator_build_cost?0:uint16_t(parameters.generator_build_cost-c.generator_progress);const uint16_t amount=std::min(contribution,remaining);if(amount&&energy[id]>=int32_t(amount)+reserve){if(c.block==BlockType::Empty){c.block=BlockType::Generator;c.block_hp=300;c.generator_progress=0;c.generator_active=0;c.block_energy=0;++generator_structures_;}c.generator_progress=uint16_t(std::min<uint32_t>(parameters.generator_build_cost,uint32_t(c.generator_progress)+amount));energy[id]-=amount;energy_ledger_.generator_build_spent+=amount;++energy_ledger_.builds;succeeded=true;record({tick,EventType::GeneratorContribution,id,invalid_id,in.target,amount});if(c.generator_progress>=parameters.generator_build_cost){c.generator_active=1;++active_generators_;record({tick,EventType::GeneratorCompleted,id,invalid_id,in.target,parameters.generator_output_per_tick});}}}
         if(succeeded)build_cooldown[id]=parameters.build_cooldown_ticks;break;
       }
       case Action::Transfer:{if(in.target>=cells.size())break;Cell& c=cells[in.target];const int tx=int(in.target%width),ty=int(in.target/width);if(std::abs(tx-pos_x[id])+std::abs(ty-pos_y[id])>1)break;const int32_t rate=std::max<uint16_t>(1,parameters.transfer_rate);if(in.argument<0&&(c.block==BlockType::Battery||(c.block==BlockType::Generator&&c.generator_active))){const uint32_t cap=std::max<uint16_t>(1,c.block==BlockType::Battery?parameters.battery_capacity:parameters.generator_capacity);const uint32_t before=c.block_energy*4/cap;const int32_t amount=std::min<int32_t>({rate,int32_t(c.block_energy),std::max(0,max_energy[id]-energy[id])});if(amount){c.block_energy-=uint32_t(amount);energy[id]+=amount;if(c.block==BlockType::Battery){energy_ledger_.battery_withdrawn+=uint64_t(amount);record({tick,EventType::EnergyFlow,id,2u,in.target,amount});}else{energy_ledger_.generator_withdrawn+=uint64_t(amount);record({tick,EventType::EnergyFlow,id,3u,in.target,amount});}++energy_ledger_.transfers;succeeded=true;if(before!=c.block_energy*4/cap)record({tick,EventType::Transfer,id,invalid_id,in.target,amount});}}else if(in.argument>0&&c.block==BlockType::Battery){const int32_t reserve=std::max(300,max_energy[id]/2);const int32_t cap=std::max<uint16_t>(1,parameters.battery_capacity);const uint32_t before=c.block_energy*4/uint32_t(cap);const int32_t amount=std::min<int32_t>({rate,std::max(0,energy[id]-reserve),std::max(0,cap-int32_t(c.block_energy))});if(amount){energy[id]-=amount;c.block_energy+=uint32_t(amount);energy_ledger_.battery_deposited+=uint64_t(amount);record({tick,EventType::EnergyFlow,id,1u,in.target,amount});++energy_ledger_.transfers;succeeded=true;if(before!=c.block_energy*4/uint32_t(cap))record({tick,EventType::GeneratorDeposit,id,invalid_id,in.target,amount});}}break;}
-      case Action::Break:{if(in.target>=cells.size()||energy[id]<2)break;Cell& c=cells[in.target];const int tx=int(in.target%width),ty=int(in.target/width);if(std::abs(tx-pos_x[id])+std::abs(ty-pos_y[id])!=1)break;energy[id]-=2;energy_ledger_.break_spent+=2;++energy_ledger_.breaks;const int32_t damage=std::max(1,strength[id]*2);if(c.block!=BlockType::Empty){c.block_hp=uint16_t(c.block_hp>damage?c.block_hp-damage:0);succeeded=true;if(!c.block_hp){if(c.block==BlockType::Battery){if(battery_structures_)--battery_structures_;if(c.block_energy)record({tick,EventType::BatteryBreached,id,invalid_id,in.target,int32_t(c.block_energy)});}if(c.block==BlockType::Generator){if(generator_structures_)--generator_structures_;if(c.generator_active&&active_generators_)--active_generators_;}c.energy+=c.block_energy/2;energy_ledger_.structure_energy_dissipated+=c.block_energy-c.block_energy/2;c.block=BlockType::Empty;c.block_energy=0;c.generator_progress=0;c.generator_active=0;}}else if(c.obstacle_hp){c.obstacle_hp=uint16_t(c.obstacle_hp>damage?c.obstacle_hp-damage:0);succeeded=true;}if(succeeded)record({tick,EventType::Break,id,invalid_id,in.target,damage});break;}
+      case Action::Break:{if(in.target>=cells.size()||energy[id]<2)break;Cell& c=cells[in.target];const int tx=int(in.target%width),ty=int(in.target/width);if(std::abs(tx-pos_x[id])+std::abs(ty-pos_y[id])!=1)break;energy[id]-=2;energy_ledger_.break_spent+=2;++energy_ledger_.breaks;const int32_t damage=std::max(1,strength[id]*2);if(c.block!=BlockType::Empty){c.block_hp=uint16_t(c.block_hp>damage?c.block_hp-damage:0);succeeded=true;if(!c.block_hp){if(c.block==BlockType::Wall&&wall_structures_)--wall_structures_;if(c.block==BlockType::Battery){if(battery_structures_)--battery_structures_;if(c.block_energy)record({tick,EventType::BatteryBreached,id,invalid_id,in.target,int32_t(c.block_energy)});}if(c.block==BlockType::Generator){if(generator_structures_)--generator_structures_;if(c.generator_active&&active_generators_)--active_generators_;}c.energy+=c.block_energy/2;energy_ledger_.structure_energy_dissipated+=c.block_energy-c.block_energy/2;c.block=BlockType::Empty;c.block_energy=0;c.generator_progress=0;c.generator_active=0;}}else if(c.obstacle_hp){c.obstacle_hp=uint16_t(c.obstacle_hp>damage?c.obstacle_hp-damage:0);succeeded=true;}if(succeeded)record({tick,EventType::Break,id,invalid_id,in.target,damage});break;}
       default:break;
     }
     if(has_intent_[id])for(Mod* m:mods_)try{m->on_action_result(*this,id,in.action,succeeded);}catch(...) {}
@@ -257,25 +319,25 @@ uint64_t World::state_hash() const noexcept{
   for(size_t i=0;i<ecology_window_size_;++i)h=mix64(h^ecology_source_samples_[i]^uint64_t(ecology_burn_samples_[i])<<1^uint64_t(ecology_population_samples_[i])<<32);
   for(uint32_t i=0;i<cells.size();++i){const Cell& c=cells[i];h=mix64(h^uint64_t(c.terrain)^uint64_t(c.obstacle_hp)<<8^uint64_t(c.energy)<<24^uint64_t(c.fertility)<<56^uint64_t(c.block)<<4^uint64_t(c.block_hp)<<12^uint64_t(c.generator_progress)<<28^uint64_t(c.generator_active)<<60^uint64_t(c.block_energy)<<32);}
   for(Id i=0;i<alive.size();++i)h=mix64(h^i^uint64_t(clan_id[i])<<3^uint64_t(alive[i])<<63^(alive[i]?uint64_t(uint32_t(pos_x[i]))<<8^uint64_t(uint32_t(pos_y[i]))<<24^uint64_t(uint32_t(hp[i]))<<40^uint64_t(uint32_t(max_hp[i]))<<7^uint64_t(uint32_t(energy[i]))^uint64_t(uint32_t(max_energy[i]))<<11^uint64_t(uint32_t(strength[i]))<<29^uint64_t(perception_radius[i])<<36^uint64_t(sex[i])<<44^uint64_t(repro_flag[i])<<45^uint64_t(gestation_timer[i])<<48^pending_child_genome_idx[i]^birth_tick[i]^uint64_t(build_cooldown[i])<<12^uint64_t(birth_cooldown[i])<<28:0));
-  h=mix64(h^chronicle.dropped());for(size_t i=0;i<chronicle.size();++i){const Event& e=chronicle.at(i);h=mix64(h^e.tick^uint64_t(e.type)<<48^uint64_t(e.actor)<<16^e.subject^uint64_t(e.cell)<<24^uint32_t(e.value));}
+  h=mix64(h^chronicle.dropped());for(size_t i=0;i<chronicle.size();++i){const Event& e=chronicle.at(i);h=mix64(h^e.tick^uint64_t(e.type)<<48^uint64_t(e.actor)<<16^e.subject^uint64_t(e.cell)<<24^uint32_t(e.value)^uint64_t(e.clan)<<32);}
   for(Mod* m:mods_){for(char ch:m->name())h=mix64(h^uint8_t(ch));h=mix64(h^m->state_hash());}return h;
 }
 bool World::save(const std::filesystem::path& path,std::string& error) const{
   std::ofstream f(path,std::ios::binary);if(!f){error="cannot open snapshot";return false;}f.imbue(std::locale::classic());
-  f<<"SIMPLAT2D 8\n"<<seed<<' '<<tick<<' '<<width<<' '<<height<<' '<<cells.size()<<' '<<alive.size()<<' '<<configured_initial_agents_<<'\n';
+  f<<"SIMPLAT2D 9\n"<<seed<<' '<<tick<<' '<<width<<' '<<height<<' '<<cells.size()<<' '<<alive.size()<<' '<<configured_initial_agents_<<'\n';
   f<<parameters.nutrient_regen_period<<' '<<parameters.base_metabolism_period<<' '<<parameters.birth_energy_cost<<' '<<parameters.wall_build_cost<<' '<<parameters.battery_build_cost<<' '<<parameters.generator_build_cost<<' '<<parameters.generator_output_per_tick<<' '<<parameters.generator_contribution<<' '<<parameters.build_cooldown_ticks<<' '<<parameters.birth_cooldown_ticks<<' '<<parameters.transfer_rate<<' '<<parameters.battery_capacity<<' '<<parameters.generator_capacity<<' '<<parameters.wall_hp<<' '<<parameters.gestation_ticks<<' '<<weight_seed<<'\n';
   f<<energy_ledger_.initial_agent_energy<<' '<<energy_ledger_.initial_nutrient_energy<<' '<<energy_ledger_.agent_ticks<<' '<<energy_ledger_.observed_ticks<<' '<<energy_ledger_.natural_regen<<' '<<energy_ledger_.generator_output<<' '<<energy_ledger_.metabolism_spent<<' '<<energy_ledger_.idle_metabolism_spent<<' '<<energy_ledger_.active_metabolism_spent<<' '<<energy_ledger_.movement_spent<<' '<<energy_ledger_.attack_spent<<' '<<energy_ledger_.attack_loot_transferred<<' '<<energy_ledger_.break_spent<<' '<<energy_ledger_.structure_energy_dissipated<<' '<<energy_ledger_.wall_build_spent<<' '<<energy_ledger_.battery_build_spent<<' '<<energy_ledger_.generator_build_spent<<' '<<energy_ledger_.reproduction_cost<<' '<<energy_ledger_.birth_energy_issued<<' '<<energy_ledger_.failed_birth_energy<<' '<<energy_ledger_.death_energy_returned<<' '<<energy_ledger_.death_energy_lost<<' '<<energy_ledger_.harvested<<' '<<energy_ledger_.shared<<' '<<energy_ledger_.battery_deposited<<' '<<energy_ledger_.battery_withdrawn<<' '<<energy_ledger_.generator_withdrawn<<' '<<energy_ledger_.moves<<' '<<energy_ledger_.harvest_actions<<' '<<energy_ledger_.attacks<<' '<<energy_ledger_.shares<<' '<<energy_ledger_.divisions<<' '<<energy_ledger_.builds<<' '<<energy_ledger_.transfers<<' '<<energy_ledger_.breaks<<' '<<energy_ledger_.successful_actions<<' '<<energy_ledger_.failed_actions<<' '<<energy_ledger_.idle_actions<<' '<<first_population_cap_tick_<<' '<<forensic_capture_;for(uint64_t value:energy_ledger_.action_counts)f<<' '<<value;f<<'\n';
   f<<ecology_window_sources_<<' '<<ecology_window_burn_<<' '<<ecology_window_agent_ticks_<<' '<<ecology_window_cursor_<<' '<<ecology_window_count_<<'\n';
   for(size_t i=0;i<ecology_window_size_;++i)f<<ecology_source_samples_[i]<<' '<<ecology_burn_samples_[i]<<' '<<ecology_population_samples_[i]<<'\n';
   for(const Cell& c:cells)f<<unsigned(c.terrain)<<' '<<c.obstacle_hp<<' '<<c.energy<<' '<<unsigned(c.fertility)<<' '<<unsigned(c.block)<<' '<<c.block_hp<<' '<<c.generator_progress<<' '<<unsigned(c.generator_active)<<' '<<c.block_energy<<'\n';
   for(Id i=0;i<alive.size();++i)f<<unsigned(alive[i])<<' '<<pos_x[i]<<' '<<pos_y[i]<<' '<<hp[i]<<' '<<max_hp[i]<<' '<<energy[i]<<' '<<max_energy[i]<<' '<<strength[i]<<' '<<unsigned(perception_radius[i])<<' '<<unsigned(sex[i])<<' '<<unsigned(repro_flag[i])<<' '<<gestation_timer[i]<<' '<<pending_child_genome_idx[i]<<' '<<birth_tick[i]<<' '<<build_cooldown[i]<<' '<<birth_cooldown[i]<<' '<<clan_id[i]<<'\n';
-  f<<chronicle.size()<<' '<<chronicle.dropped()<<'\n';for(size_t i=0;i<chronicle.size();++i){const Event& ev=chronicle.at(i);f<<ev.tick<<' '<<unsigned(ev.type)<<' '<<ev.actor<<' '<<ev.subject<<' '<<ev.cell<<' '<<ev.value<<'\n';}
+  f<<chronicle.size()<<' '<<chronicle.dropped()<<'\n';for(size_t i=0;i<chronicle.size();++i){const Event& ev=chronicle.at(i);f<<ev.tick<<' '<<unsigned(ev.type)<<' '<<ev.actor<<' '<<ev.subject<<' '<<ev.cell<<' '<<ev.value<<' '<<ev.clan<<'\n';}
   f<<"MODS "<<mods_.size()<<'\n';for(Mod* m:mods_){std::ostringstream state;state.imbue(std::locale::classic());m->save_state(state);const std::string bytes=state.str();f<<std::quoted(std::string(m->name()))<<' '<<bytes.size()<<'\n';f.write(bytes.data(),std::streamsize(bytes.size()));f<<'\n';}
   if(!f){error="snapshot write failed";return false;}return true;
 }
 bool World::load(const std::filesystem::path& path,std::string& error){
   std::ifstream f(path,std::ios::binary);f.imbue(std::locale::classic());std::string magic;unsigned version;uint64_t ncell,nagent;uint32_t initial;uint64_t s,t;uint16_t w,h;bool legacy_self_split=false;
-  if(!(f>>magic>>version)||magic!="SIMPLAT2D"||(version<1||version>8)||!(f>>s>>t>>w>>h>>ncell>>nagent>>initial)||(version<5&&!(f>>legacy_self_split))||nagent>max_agents||initial>nagent||ncell!=uint64_t(w)*h){error="invalid snapshot";return false;}
+  if(!(f>>magic>>version)||magic!="SIMPLAT2D"||(version<1||version>9)||!(f>>s>>t>>w>>h>>ncell>>nagent>>initial)||(version<5&&!(f>>legacy_self_split))||nagent>max_agents||initial>nagent||ncell!=uint64_t(w)*h){error="invalid snapshot";return false;}
   try{initialize(s,initial,w,h);}catch(...){error="invalid snapshot dimensions";return false;}tick=t;
   parameters=SimulationParameters{};
   if(nagent!=alive.size()){error="agent capacity mismatch";return false;}
@@ -293,11 +355,11 @@ bool World::load(const std::filesystem::path& path,std::string& error){
     else{unsigned block,active;uint16_t block_hp;uint32_t battery,generator_progress;if(!(f>>tr>>block>>c.obstacle_hp>>block_hp>>c.energy>>battery>>generator_progress)||tr>uint8_t(Terrain::Water)||block>uint8_t(BlockType::Generator)){error="truncated legacy cells";return false;}uint32_t build_progress=0;if(version>=2){uint64_t last_tick;if(!(f>>build_progress>>last_tick>>active)){error="truncated legacy cells";return false;}}else if(!(f>>active)){error="truncated legacy cells";return false;}c.terrain=Terrain(tr);c.fertility=c.energy?1:0;c.block=BlockType(block);c.block_hp=block_hp;c.block_energy=battery;c.generator_progress=uint16_t(std::min<uint32_t>(UINT16_MAX,generator_progress+build_progress));c.generator_active=uint8_t(active!=0);}}
   for(Id i=0;i<alive.size();++i){unsigned a,pr,sx,rf;if(!(f>>a>>pos_x[i]>>pos_y[i]>>hp[i]>>max_hp[i]>>energy[i]>>max_energy[i]>>strength[i]>>pr>>sx>>rf>>gestation_timer[i]>>pending_child_genome_idx[i]>>birth_tick[i])){error="truncated agents";return false;}if(version>=6){if(!(f>>build_cooldown[i]>>birth_cooldown[i]>>clan_id[i])){error="truncated agent state";return false;}}else if(version>=5){if(!(f>>clan_id[i])){error="truncated agent clan";return false;}}else{if(version>=3){uint64_t cooldown;if(!(f>>cooldown)){error="truncated legacy agent";return false;}build_cooldown[i]=uint16_t(cooldown>tick?std::min<uint64_t>(UINT16_MAX,cooldown-tick):0);}if(version>=4){if(!(f>>clan_id[i])){error="truncated legacy clan";return false;}}else clan_id[i]=i/8+1;}alive[i]=uint8_t(a);perception_radius[i]=uint8_t(pr);sex[i]=uint8_t(sx);repro_flag[i]=uint8_t(rf);}
   size_t count;uint64_t dropped;if(!(f>>count>>dropped)||count>8000000){error="invalid event log";return false;}std::vector<Event> events(count);
-  for(Event& ev:events){unsigned type;if(!(f>>ev.tick>>type>>ev.actor>>ev.subject>>ev.cell>>ev.value)||type>uint16_t(EventType::EnergyFlow)){error="truncated events";return false;}ev.type=EventType(type);}chronicle.grow(std::max<size_t>(default_event_capacity,events.size()));chronicle.restore(events.data(),events.size(),dropped);
+  for(Event& ev:events){unsigned type;if(!(f>>ev.tick>>type>>ev.actor>>ev.subject>>ev.cell>>ev.value)||(version>=9&&!(f>>ev.clan))||type>uint16_t(EventType::EnergyFlow)){error="truncated events";return false;}ev.type=EventType(type);}chronicle.grow(std::max<size_t>(default_event_capacity,events.size()));chronicle.restore(events.data(),events.size(),dropped);
   std::string marker;size_t mod_count;if(!(f>>marker>>mod_count)||marker!="MODS"||mod_count!=mods_.size()){error="snapshot mod order mismatch";return false;}f.ignore(std::numeric_limits<std::streamsize>::max(),'\n');
   for(size_t i=0;i<mod_count;++i){std::string name;size_t bytes;if(!(f>>std::quoted(name)>>bytes)||name!=mods_[i]->name()||bytes>64*1024*1024){error="invalid snapshot mod state";return false;}f.get();std::string state(bytes,'\0');if(bytes&&!f.read(state.data(),std::streamsize(bytes))){error="truncated mod state";return false;}f.get();std::istringstream input(state);input.imbue(std::locale::classic());if(!mods_[i]->load_state(input)){error="mod rejected snapshot state";return false;}}
   if(version<7){energy_ledger_={};for(int32_t value:energy)if(value>0)energy_ledger_.initial_agent_energy+=uint64_t(value);for(const Cell& c:cells)energy_ledger_.initial_nutrient_energy+=c.energy;first_population_cap_tick_=UINT64_MAX;forensic_capture_=false;}
-  fertility_mass_=0;active_generators_=0;battery_structures_=generator_structures_=0;living_agents_=0;for(const Cell& c:cells){if(c.terrain!=Terrain::Water)fertility_mass_+=c.fertility;if(c.block==BlockType::Battery)++battery_structures_;else if(c.block==BlockType::Generator){++generator_structures_;if(c.generator_active)++active_generators_;}}for(uint8_t is_alive:alive)living_agents_+=is_alive!=0;
+  fertility_mass_=0;active_generators_=0;battery_structures_=generator_structures_=wall_structures_=0;living_agents_=0;for(const Cell& c:cells){if(c.terrain!=Terrain::Water)fertility_mass_+=c.fertility;if(c.block==BlockType::Wall)++wall_structures_;else if(c.block==BlockType::Battery)++battery_structures_;else if(c.block==BlockType::Generator){++generator_structures_;if(c.generator_active)++active_generators_;}}for(uint8_t is_alive:alive)living_agents_+=is_alive!=0;
   return true;
 }
 } // namespace sim

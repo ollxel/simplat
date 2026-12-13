@@ -11,16 +11,17 @@
 namespace sim {
 namespace neat {
 
-inline constexpr size_t input_count = 32;
+inline constexpr size_t input_count = 40;
 inline constexpr size_t output_count = 13;
 inline constexpr size_t behavior_count = 14; // final diagnostic bucket is implicit idle
 inline constexpr uint32_t bias_node = uint32_t(input_count);
 inline constexpr uint32_t first_output_node = bias_node + 1;
 inline constexpr uint32_t first_hidden_node = first_output_node + uint32_t(output_count);
-inline constexpr float compatibility_threshold = 1.3f;
+inline constexpr float compatibility_threshold = 0.9f;
 inline constexpr uint64_t evolution_period = 360;
-inline constexpr size_t max_genome_nodes = 64;
+inline constexpr size_t max_genome_nodes = 80;
 inline constexpr size_t max_genome_connections = 192;
+inline constexpr size_t visit_history_size = 32;
 
 enum class NodeType : uint8_t { Input = 0, Bias = 1, Output = 2, Hidden = 3 };
 struct Node { uint32_t id{}; NodeType type{NodeType::Hidden}; };
@@ -71,6 +72,7 @@ public:
     void on_attach(World& world, uint32_t count) override;
     void on_tick(World& world, uint64_t tick) override;
     void on_event(World& world,const Event& event) override;
+    void on_action_result(World& world,uint32_t agent,uint32_t action,bool succeeded) override;
     bool on_agent_tick(World& world, uint32_t agent, const AgentView& view, ActionIntent& intent) override;
     void on_death(World& world, uint32_t agent) override;
     void on_birth(World& world, uint32_t child, uint32_t parent_a, uint32_t parent_b) override;
@@ -101,6 +103,8 @@ private:
     std::vector<uint8_t> last_action_;
     std::vector<int32_t> previous_x_,previous_y_;
     std::vector<uint16_t> stuck_ticks_;
+    std::vector<uint32_t> recent_cells_;
+    std::vector<uint8_t> recent_cursor_,failed_action_,failed_streak_;
     std::vector<uint32_t> species_of_;
     std::vector<float> fitness_;
     std::vector<int32_t> decision_energy_;
